@@ -152,6 +152,21 @@
             requests:
               cpu: "500m"
               memory: "2Gi"
+          # the chart sets readOnlyRootFilesystem and mounts no /tmp: give
+          # RustFS a writable /tmp. Loading the scanner's usage cache of a
+          # bucket with many objects opens O_TMPFILE files in /tmp (strace:
+          # open("/tmp", O_RDWR|O_TMPFILE) = -1 EROFS) and failed with
+          # "Read-only file system (os error 30)". Generous sizeLimit: going
+          # over it evicts the pod. Fixed upstream in rustfs/rustfs#9687 (after
+          # 1.0.7): the chart then mounts its own /tmp unless extraVolumeMounts
+          # already has one, so this can be removed after upgrading past 1.0.7
+          extraVolumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 8Gi
+          extraVolumeMounts:
+            - name: tmp
+              mountPath: /tmp
           nodeSelector:
             "node-purpose/infrastructure": "true"
           tolerations:
