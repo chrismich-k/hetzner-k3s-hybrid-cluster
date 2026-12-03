@@ -146,6 +146,12 @@
             name: local-path
             dataStorageSize: "{{ rustfs_data_storage_size }}"
             logStorageSize: "{{ rustfs_log_storage_size }}"
+          # requests only (no limits): guaranteed share on the shared
+          # infrastructure node; the 1.0.0 pod used ~1 core and ~6Gi
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "2Gi"
           nodeSelector:
             "node-purpose/infrastructure": "true"
           tolerations:
