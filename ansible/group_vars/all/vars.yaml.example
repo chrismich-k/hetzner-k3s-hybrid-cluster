@@ -214,6 +214,8 @@ hive_cluster_name: "hive-metastore"
 # dedicated instance via the already-installed CNPG operator
 # (roles/cloudnative_pg).
 hive_metastore_db_name: "hive-metastore-db"
+# metastore pod memory (request = limit); the JVM heap is derived from it
+hive_metastore_memory_limit: "2Gi"
 
 # Open Policy Agent - runs as a DaemonSet (one pod per node), used for
 # Trino's authorization instead of Trino's own file-based system

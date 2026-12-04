@@ -146,6 +146,12 @@
               s3:
                 reference: stackable-warehouse-s3
             metastore:
+              # The operator derives the JVM heap from the memory limit;
+              # its default was too small (OOMKilled about once a week)
+              config:
+                resources:
+                  memory:
+                    limit: "{{ hive_metastore_memory_limit }}"
               # Activate Hive Metastore 4.x Iceberg REST Catalog servlet
               # (port 9001) alongside the classic Thrift interface
               # (port 9083)
