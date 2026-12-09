@@ -316,6 +316,9 @@
         name: cnpg-grafana-dashboard
         chart_ref: cnpg-grafana/cluster
         chart_version: "{{ cnpg_grafana_dashboard_chart_version }}"
+        # helm repo update first: the local repository index would otherwise
+        # not know chart versions released since it was added
+        update_repo_cache: true
         release_namespace: "{{ monitoring_namespace }}"
 
     - name: Set up TLS certificate for Grafana

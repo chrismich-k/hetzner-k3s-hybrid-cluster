@@ -71,6 +71,9 @@
     name: "{{ traefik_loadbalancer_k8s_name }}"
     chart_ref: traefik/traefik
     chart_version: "{{ traefik_loadbalancer_chart_version }}"
+    # helm repo update first: the local repository index would otherwise
+    # not know chart versions released since it was added
+    update_repo_cache: true
     release_namespace: "{{ traefik_loadbalancer_k8s_name }}"
     # CRDs are cluster-wide and already owned by k3s's traefik-crd chart
     skip_crds: true

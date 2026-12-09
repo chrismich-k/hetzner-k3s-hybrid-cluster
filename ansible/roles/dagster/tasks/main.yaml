@@ -143,6 +143,9 @@
         name: dagster
         chart_ref: dagster/dagster
         chart_version: "{{ dagster_chart_version }}"
+        # helm repo update first: the local index of the repository added
+        # above would otherwise not know chart versions released since
+        update_repo_cache: true
         release_namespace: "{{ dagster_namespace }}"
         create_namespace: true
         values:
