@@ -1,6 +1,8 @@
 ---
 - name: Load inventory from Terraform
   import_playbook: playbooks/00_setup_inventory.yaml
+  # also needed when running single plays by tag
+  tags: [always]
 
 - name: Upgrade debian
   hosts: masters:agents
@@ -11,6 +13,16 @@
     ansible_python_interpreter: /usr/bin/python3
   roles:
     - role: upgrade_debian
+
+- name: Allow only key logins via SSH
+  hosts: masters:agents
+  become: true
+  tags: [ssh_hardening]
+  # runs before the play that creates the venv (see below)
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+  roles:
+    - role: ssh_hardening
 
 - name: Create ansible venv
   hosts: masters:agents

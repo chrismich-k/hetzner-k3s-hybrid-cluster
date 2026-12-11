@@ -1,0 +1,55 @@
+---
+# SSH stays reachable from everywhere (terraform/firewall.tf), so only key
+# logins are allowed: no passwords, root only with a key.
+#
+# Debian's sshd_config includes /etc/ssh/sshd_config.d/*.conf at its top,
+# and sshd uses the first value it reads for each option - so a drop-in
+# sorting first wins over both the main file and later drop-ins such as
+# cloud-init's 50-cloud-init.conf (which may set PasswordAuthentication yes).
+- name: Allow only key logins in sshd
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/01-ssh-hardening.conf
+    content: |
+      # managed by Ansible (roles/ssh_hardening)
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin prohibit-password
+    owner: root
+    group: root
+    mode: "0644"
+  register: ssh_hardening_config
+
+# reload only a config sshd accepts - a broken one would lock out new logins
+- name: Check the sshd configuration
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false
+  check_mode: false
+
+- name: Reload sshd
+  ansible.builtin.systemd_service:
+    name: ssh
+    state: reloaded
+  when: ssh_hardening_config.changed
+
+# what sshd actually uses, after all includes ("prohibit-password" may be
+# printed under its older name "without-password")
+- name: Read the effective sshd settings
+  ansible.builtin.command: /usr/sbin/sshd -T
+  register: ssh_hardening_effective
+  changed_when: false
+  check_mode: false
+
+- name: Assert that only key logins are allowed
+  ansible.builtin.assert:
+    that:
+      - "'passwordauthentication no' in ssh_hardening_effective.stdout_lines"
+      - "'kbdinteractiveauthentication no' in ssh_hardening_effective.stdout_lines"
+      - "'permitrootlogin without-password' in ssh_hardening_effective.stdout_lines
+        or 'permitrootlogin prohibit-password' in ssh_hardening_effective.stdout_lines"
+    fail_msg: >-
+      sshd still allows password logins: another setting takes precedence
+      over /etc/ssh/sshd_config.d/01-ssh-hardening.conf (check sshd_config
+      for options before its Include line)
+    quiet: true
+  # in check mode, sshd still runs with the old settings
+  when: not ansible_check_mode
