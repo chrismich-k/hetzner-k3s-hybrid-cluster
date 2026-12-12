@@ -151,10 +151,15 @@ ingress, TLS, Postgres, Keycloak SSO, and monitoring.
     terraform init   # add -backend-config=backend.tfvars if you did the optional step above
     terraform apply
     ```
-2. **Point DNS at your ingress node(s).** Create A/AAAA records for
+2. **Point DNS at your ingress node(s).** Create A records for
     `<cluster_domain>` and its subdomains (`keycloak.`, `auth.`, `grafana.`,
-    or simply `*.<cluster_domain>`) at the public IPv4/IPv6 of whichever node(s) you gave
+    or simply `*.<cluster_domain>`) at the public IPv4 of whichever node(s) you gave
     `ingress_target = true` in `cluster_nodes` - see `terraform output`.
+    No AAAA records for these: Traefik on the ingress nodes uses hostPorts,
+    which the IPv4-only cluster maps for IPv4 only, so nothing answers on
+    the nodes' IPv6 addresses. Domains behind a Hetzner Load Balancer
+    (`load_balancers`) can have AAAA records: the LB has its own IPv6 and
+    forwards to the nodes via IPv4.
 
     > This will be crucial for Let's Encrypt to successfully issue certificates.
     > Each record needs to be a valid ingress node (`ingress_target = true` in

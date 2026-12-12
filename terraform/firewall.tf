@@ -49,7 +49,8 @@ resource "hcloud_firewall_attachment" "nodes" {
 }
 
 # HTTP/HTTPS on the nodes where Traefik listens via hostPort; HTTP is
-# needed for Let's Encrypt's HTTP-01 challenges as well
+# needed for Let's Encrypt's HTTP-01 challenges as well. IPv4 only: the
+# hostPorts of the IPv4-only cluster aren't mapped for IPv6 (see README)
 resource "hcloud_firewall" "ingress" {
   name = "${var.project_name}-ingress"
 
@@ -58,7 +59,7 @@ resource "hcloud_firewall" "ingress" {
     direction   = "in"
     protocol    = "tcp"
     port        = "80"
-    source_ips  = local.any_ip
+    source_ips  = ["0.0.0.0/0"]
   }
 
   rule {
@@ -66,7 +67,7 @@ resource "hcloud_firewall" "ingress" {
     direction   = "in"
     protocol    = "tcp"
     port        = "443"
-    source_ips  = local.any_ip
+    source_ips  = ["0.0.0.0/0"]
   }
 }
 
