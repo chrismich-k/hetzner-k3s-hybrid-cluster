@@ -107,10 +107,13 @@
       #  - web redirects to HTTPS at the lowest priority, so the only
       #    routes still answering plain HTTP are ones explicitly bound to
       #    "web" - i.e. cert-manager's HTTP-01 solver (see ClusterIssuers)
+      #    The redirect target is the port the LB exposes, not the
+      #    websecure entrypoint: Traefik would put that entrypoint's own
+      #    container port into the Location header (https://<host>:8443/)
       #  - PROXY protocol from the LB carries the real client IP
       additionalArguments: "{{
           ['--entryPoints.websecure.asDefault=true',
-           '--entryPoints.web.http.redirections.entryPoint.to=websecure',
+           '--entryPoints.web.http.redirections.entryPoint.to=:443',
            '--entryPoints.web.http.redirections.entryPoint.scheme=https',
            '--entryPoints.web.http.redirections.entryPoint.permanent=true',
            '--entryPoints.web.http.redirections.entryPoint.priority=1']
