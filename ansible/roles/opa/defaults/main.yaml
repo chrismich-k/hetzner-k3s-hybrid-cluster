@@ -4,6 +4,16 @@
 opa_trino_roles: {}
 
 # Role bindings: Trino user -> list of role names from opa_trino_roles. A user
-# with at least one role gets exactly the union of its roles; users without
-# a role keep full access. Empty: every authenticated user may do anything.
+# gets exactly the union of its roles (by name or by group, below); users
+# without any role may do nothing. Empty (both): nobody may use Trino.
 opa_trino_user_roles: {}
+
+# Role bindings: Keycloak group path (e.g. "/trino-admin", a top-level
+# group) -> list of role names from opa_trino_roles, for OIDC logins. The
+# groups are created in realm_name; members are managed in Keycloak. OPA
+# looks them up through Stackable's user-info-fetcher sidecar.
+opa_trino_group_roles: {}
+
+# Keycloak client (service account with realm-management view-users) the
+# user-info-fetcher uses to read users and their groups
+opa_user_info_fetcher_client_id: "opa-user-info-fetcher"

@@ -10,6 +10,98 @@
         kind: Namespace
         state: present
 
+    - name: Check Trino roles and role bindings
+      ansible.builtin.assert:
+        that:
+          - opa_trino_roles.keys() | reject('match', '^[a-z_][a-z0-9_]*$') | list | length == 0
+          - opa_trino_user_roles.values() | flatten | difference(opa_trino_roles.keys() | list) | length == 0
+          - opa_trino_group_roles.values() | flatten | difference(opa_trino_roles.keys() | list) | length == 0
+          - opa_trino_group_roles.keys() | reject('match', '^/[^/]+$') | list | length == 0
+        fail_msg: >-
+          opa_trino_roles names must be snake_case identifiers, every role in
+          opa_trino_user_roles and opa_trino_group_roles must be defined in
+          opa_trino_roles, and opa_trino_group_roles keys must be top-level
+          Keycloak group paths like "/trino-admin"
+        quiet: true
+
+    # The user-info-fetcher sidecar (OpaCluster below) reads users and
+    # their groups from Keycloak with this client's service account, so
+    # the Trino policy can grant roles by Keycloak group
+    # (opa_trino_group_roles). No login flows, only client credentials.
+    - name: Ensure the OPA user-info-fetcher client exists in Keycloak
+      community.general.keycloak_client:
+        auth_keycloak_url: "https://{{ keycloak_domain }}"
+        auth_realm: master
+        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
+        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        realm: "{{ realm_name }}"
+        client_id: "{{ opa_user_info_fetcher_client_id }}"
+        name: "{{ opa_user_info_fetcher_client_id }}"
+        enabled: true
+        protocol: openid-connect
+        public_client: false
+        service_accounts_enabled: true
+        standard_flow_enabled: false
+        implicit_flow_enabled: false
+        direct_access_grants_enabled: false
+        state: present
+      register: opa_kc_client_result
+      until: opa_kc_client_result is succeeded
+      retries: 10
+      delay: 15
+
+    # read-only access to users and their groups, nothing else
+    - name: Allow the user-info-fetcher service account to read users
+      community.general.keycloak_user_rolemapping:
+        auth_keycloak_url: "https://{{ keycloak_domain }}"
+        auth_realm: master
+        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
+        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        realm: "{{ realm_name }}"
+        service_account_user_client_id: "{{ opa_user_info_fetcher_client_id }}"
+        client_id: realm-management
+        roles:
+          - name: view-users
+        state: present
+
+    - name: Retrieve the user-info-fetcher client secret from Keycloak
+      community.general.keycloak_clientsecret_info:
+        auth_keycloak_url: "https://{{ keycloak_domain }}"
+        auth_realm: master
+        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
+        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        realm: "{{ realm_name }}"
+        client_id: "{{ opa_user_info_fetcher_client_id }}"
+      register: opa_kc_clientsecret_result
+
+    - name: Create the user-info-fetcher client credentials secret
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: opa-user-info-fetcher-credentials
+            namespace: "{{ stackable_namespace }}"
+          type: Opaque
+          stringData:
+            clientId: "{{ opa_user_info_fetcher_client_id }}"
+            clientSecret: "{{ opa_kc_clientsecret_result.clientsecret_info.value }}"
+      no_log: true
+
+    # the groups opa_trino_group_roles grants roles to; their members are
+    # managed in Keycloak (Groups, or a user's Groups tab)
+    - name: Ensure the Trino role groups exist in Keycloak
+      community.general.keycloak_group:
+        auth_keycloak_url: "https://{{ keycloak_domain }}"
+        auth_realm: master
+        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
+        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        realm: "{{ realm_name }}"
+        name: "{{ item | regex_replace('^/', '') }}"
+        state: present
+      loop: "{{ opa_trino_group_roles.keys() | list }}"
+
     - name: Create OpaCluster
       kubernetes.core.k8s:
         state: present
@@ -22,24 +114,36 @@
           spec:
             image:
               productVersion: "{{ opa_product_version }}"
+            clusterConfig:
+              # user-info-fetcher sidecar in every OPA pod, answering on
+              # 127.0.0.1:9476 (files/trino.rego, user_groups). Public
+              # Keycloak hostname as for Trino's OIDC (Let's Encrypt
+              # certificate, hence webPki); the client lives in the user
+              # realm, so that is the admin realm too
+              userInfo:
+                backend:
+                  keycloak:
+                    hostname: "{{ keycloak_domain }}"
+                    port: 443
+                    tls:
+                      verification:
+                        server:
+                          caCert:
+                            webPki: {}
+                    clientCredentialsSecret: opa-user-info-fetcher-credentials
+                    adminRealm: "{{ realm_name }}"
+                    userRealm: "{{ realm_name }}"
+                cache:
+                  entryTimeToLive: 60s
             servers:
               roleGroups:
                 default: {}
 
     # Trino authorization: files/trino.rego is the entry point Trino
-    # queries. Users bound to roles (opa_trino_user_roles) get exactly what
-    # their roles (opa_trino_roles) allow; every other authenticated user may
-    # do anything. Unit tests: tests/trino_test.rego.
-    - name: Check Trino roles and role bindings
-      ansible.builtin.assert:
-        that:
-          - opa_trino_roles.keys() | reject('match', '^[a-z_][a-z0-9_]*$') | list | length == 0
-          - opa_trino_user_roles.values() | flatten | difference(opa_trino_roles.keys() | list) | length == 0
-        fail_msg: >-
-          opa_trino_roles names must be snake_case identifiers and every role in
-          opa_trino_user_roles must be defined in opa_trino_roles
-        quiet: true
-
+    # queries. Users bound to roles by name (opa_trino_user_roles) or by
+    # Keycloak group (opa_trino_group_roles) get exactly what their roles
+    # (opa_trino_roles) allow; every other user may do nothing. Unit
+    # tests: tests/trino_test.rego.
     - name: Render Trino authorization policy bundle
       ansible.builtin.set_fact:
         opa_trino_bundle: "{{ lookup('ansible.builtin.template', 'trino-opa-bundle.yaml.j2') | from_yaml }}"

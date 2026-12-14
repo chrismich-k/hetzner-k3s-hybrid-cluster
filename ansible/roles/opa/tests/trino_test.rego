@@ -55,11 +55,11 @@ test_api_reader_filter_columns if {
 	other == set()
 }
 
-test_unbound_users_keep_full_access if {
-	trino.allow with input as {"context": ctx("svc-dbt"), "action": table("CreateTable", "iceberg", "dataware_marts", "x")}
-	trino.allow with input as {"context": ctx("someone@example.org"), "action": table("DropTable", "iceberg", "x", "y")}
-	result := trino.batch with input as {"context": ctx("svc-dbt"), "action": {"operation": "FilterColumns", "filterResources": [{"table": {"catalogName": "iceberg", "schemaName": "s", "tableName": "t", "columns": ["a", "b", "c"]}}]}}
-	result == {0, 1, 2}
+test_users_without_roles_denied if {
+	not trino.allow with input as {"context": ctx("someone@example.org"), "action": {"operation": "ExecuteQuery"}}
+	not trino.allow with input as {"context": ctx("someone@example.org"), "action": table("DropTable", "iceberg", "x", "y")}
+	result := trino.batch with input as {"context": ctx("someone@example.org"), "action": {"operation": "FilterColumns", "filterResources": [{"table": {"catalogName": "iceberg", "schemaName": "s", "tableName": "t", "columns": ["a", "b", "c"]}}]}}
+	result == set()
 }
 
 test_anonymous_denied if {
@@ -78,7 +78,78 @@ test_two_roles_union if {
 	result == {0, 1}
 }
 
-test_empty_bindings_keep_old_behaviour if {
-	trino.allow with input as {"context": ctx("svc-api-ro"), "action": table("CreateTable", "iceberg", "x", "y")}
+test_empty_bindings_deny_everyone if {
+	not trino.allow with input as {"context": ctx("svc-api-ro"), "action": {"operation": "ExecuteQuery"}}
 		with data.trino.bindings.user_roles as set()
+		with data.trino.bindings.group_roles as set()
+}
+
+# user-info-fetcher answers as for a Keycloak user in the given groups
+userinfo(groups) := {"status_code": 200, "body": {"id": "1", "username": "x", "groups": groups, "customAttributes": {}}}
+
+mock_marts_reader(_) := userinfo(["/marts-readers", "/other"])
+
+mock_admin(_) := userinfo(["/trino-admin"])
+
+mock_no_groups(_) := userinfo([])
+
+userinfo_other_groups(_) := userinfo(["/other"])
+
+mock_sidecar_down(_) := {"status_code": 0, "error": {"code": "eval_http_send_network_error", "message": "connection refused"}}
+
+test_group_member_gets_group_roles if {
+	trino.allow with input as {"context": ctx("alice"), "action": table("SelectFromColumns", "iceberg", "dataware_marts", "t")}
+		with http.send as mock_marts_reader
+	not trino.allow with input as {"context": ctx("alice"), "action": table("SelectFromColumns", "iceberg", "dataware_api", "v")}
+		with http.send as mock_marts_reader
+	not trino.allow with input as {"context": ctx("alice"), "action": table("DropTable", "iceberg", "dataware_marts", "t")}
+		with http.send as mock_marts_reader
+	result := trino.batch with input as {"context": ctx("alice"), "action": {"operation": "FilterSchemas", "filterResources": [
+		{"schema": {"catalogName": "iceberg", "schemaName": "dataware_api"}},
+		{"schema": {"catalogName": "iceberg", "schemaName": "dataware_marts"}},
+	]}}
+		with http.send as mock_marts_reader
+	result == {1}
+}
+
+test_group_admin_may_do_anything if {
+	trino.allow with input as {"context": ctx("alice"), "action": table("DropTable", "iceberg", "x", "y")}
+		with http.send as mock_admin
+	result := trino.batch with input as {"context": ctx("alice"), "action": {"operation": "FilterColumns", "filterResources": [{"table": {"catalogName": "iceberg", "schemaName": "s", "tableName": "t", "columns": ["a", "b", "c"]}}]}}
+		with http.send as mock_admin
+	result == {0, 1, 2}
+	tables := trino.batch with input as {"context": ctx("alice"), "action": {"operation": "FilterTables", "filterResources": [
+		{"table": {"catalogName": "iceberg", "schemaName": "s", "tableName": "t"}},
+		{"table": {"catalogName": "system", "schemaName": "jdbc", "tableName": "u"}},
+	]}}
+		with http.send as mock_admin
+	tables == {0, 1}
+}
+
+test_user_without_mapped_groups_denied if {
+	not trino.allow with input as {"context": ctx("bob"), "action": {"operation": "ExecuteQuery"}}
+		with http.send as userinfo_other_groups
+	not trino.allow with input as {"context": ctx("bob"), "action": {"operation": "ExecuteQuery"}}
+		with http.send as mock_no_groups
+}
+
+test_sidecar_down_means_no_groups if {
+	trino.user_groups == set() with input as {"context": ctx("alice"), "action": {"operation": "ExecuteQuery"}}
+		with http.send as mock_sidecar_down
+	not trino.allow with input as {"context": ctx("alice"), "action": {"operation": "ExecuteQuery"}}
+		with http.send as mock_sidecar_down
+}
+
+test_users_bound_by_name_get_no_group_roles if {
+	# would be an admin by group, but bindings by name win: no lookup
+	not trino.allow with input as {"context": ctx("svc-api-ro"), "action": table("DropTable", "iceberg", "dataware_api", "v")}
+		with http.send as mock_admin
+	trino.user_groups == set() with input as {"context": ctx("svc-api-ro"), "action": {"operation": "ExecuteQuery"}}
+		with http.send as mock_admin
+}
+
+test_no_lookup_without_group_bindings if {
+	trino.user_groups == set() with input as {"context": ctx("alice"), "action": {"operation": "ExecuteQuery"}}
+		with http.send as mock_admin
+		with data.trino.bindings.group_roles as set()
 }

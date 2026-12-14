@@ -25,6 +25,15 @@ read_schema(c, s) if {
 	input.action.resource.table.schemaName == s
 }
 
+# Indices for the batch rule of a role that may see everything: all
+# filterResources, for FilterColumns all columns of its single table.
+# Use as: batch contains i if some i in lib.filter_all
+filter_all := {i | some i, _ in input.action.filterResources[0].table.columns} if {
+	input.action.operation == "FilterColumns"
+}
+
+else := {i | some i, _ in input.action.filterResources}
+
 # Indices for the batch rule of a role: catalog c, schema s and its
 # tables and columns stay visible in SHOW / information_schema listings.
 # Use as: batch contains i if some i in lib.filter_schema("cat", "schema")

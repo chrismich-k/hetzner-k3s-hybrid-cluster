@@ -1,7 +1,7 @@
 {#
   Trino authorization policy bundle: the fixed policy (files/trino.rego,
   files/lib.rego), one file per role (opa_trino_roles) and the role bindings
-  (opa_trino_user_roles). OPA's bundle builder collects every ConfigMap with
+  (opa_trino_user_roles, opa_trino_group_roles). OPA's bundle builder collects every ConfigMap with
   the bundle label in this namespace, so further ConfigMaps may add role
   bindings of their own (package trino.bindings, user_roles contains
   [user, role]).
@@ -16,6 +16,17 @@ user_roles contains binding if {
 {% for user, roles in opa_trino_user_roles.items() %}
 {% for role in roles %}
 		[{{ user | to_json }}, {{ role | to_json }}],
+{% endfor %}
+{% endfor %}
+	]
+}
+
+# Role bindings from opa_trino_group_roles: Keycloak group path -> role
+group_roles contains binding if {
+	some binding in [
+{% for group, roles in opa_trino_group_roles.items() %}
+{% for role in roles %}
+		[{{ group | to_json }}, {{ role | to_json }}],
 {% endfor %}
 {% endfor %}
 	]
