@@ -170,7 +170,10 @@
           secrets-encryption: true
       notify: Restart k3s
 
+    # k3s applies changes to this manifest itself (restarting the Traefik
+    # DaemonSet); run alone with --tags k3s_traefik_config
     - name: Write traefik ingress configuration as helm chart config
+      tags: [k3s_traefik_config]
       ansible.builtin.copy:
         dest: /var/lib/rancher/k3s/server/manifests/traefik-config.yaml
         mode: "0644"
@@ -185,6 +188,16 @@
               hostNetwork: false
               deployment:
                 kind: DaemonSet
+              # the chart's default (maxSurge 1, maxUnavailable 0) deadlocks
+              # with hostPorts: the new pod stays Pending ("didn't have free
+              # ports") while the old one still holds 80/443 on the node.
+              # Replace pods one node at a time instead (short outage on
+              # that node only)
+              updateStrategy:
+                type: RollingUpdate
+                rollingUpdate:
+                  maxUnavailable: 1
+                  maxSurge: 0
               service:
                 enabled: false
               nodeSelector:
@@ -194,6 +207,17 @@
                   hostPort: 80
                 websecure:
                   hostPort: 443
+              # plain HTTP redirects to HTTPS. Lowest priority, so routes
+              # explicitly on "web" still win - i.e. cert-manager's HTTP-01
+              # solver Ingresses (letsencrypt-prod). Target is the hostPort
+              # 443, not the websecure entrypoint: Traefik would put that
+              # entrypoint's container port into the Location header
+              # (https://<host>:8443/)
+              additionalArguments:
+                - "--entryPoints.web.http.redirections.entryPoint.to=:443"
+                - "--entryPoints.web.http.redirections.entryPoint.scheme=https"
+                - "--entryPoints.web.http.redirections.entryPoint.permanent=true"
+                - "--entryPoints.web.http.redirections.entryPoint.priority=1"
               # allow cross-namespace middlewares / ingress
               providers:
                 kubernetesIngress:
