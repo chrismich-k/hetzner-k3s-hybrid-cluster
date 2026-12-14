@@ -185,3 +185,42 @@
               - name: rest-catalog
                 port: 9001
                 targetPort: 9001
+
+    # The REST catalog servlet runs with auth "none" (above): without this
+    # policy every pod in the cluster could read, change or drop any
+    # Iceberg table through it. Only the Dagster code locations (and their
+    # run pods) in dagster_namespace use port 9001; everything in
+    # stackable_namespace (Trino via Thrift 9083, the operators) keeps full
+    # access. kubectl port-forward does not pass through NetworkPolicies,
+    # so local development via localhost:9001 keeps working.
+    # Run alone with --tags hive_metastore_network_policy
+    - name: Restrict access to the Hive Metastore
+      tags: [hive_metastore_network_policy]
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: networking.k8s.io/v1
+          kind: NetworkPolicy
+          metadata:
+            name: hive-metastore-ingress
+            namespace: "{{ stackable_namespace }}"
+          spec:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/instance: "{{ hive_cluster_name }}"
+                app.kubernetes.io/name: hive
+                app.kubernetes.io/component: metastore
+            policyTypes:
+              - Ingress
+            ingress:
+              - from:
+                  - namespaceSelector:
+                      matchLabels:
+                        kubernetes.io/metadata.name: "{{ stackable_namespace }}"
+              - from:
+                  - namespaceSelector:
+                      matchLabels:
+                        kubernetes.io/metadata.name: "{{ dagster_namespace }}"
+                ports:
+                  - protocol: TCP
+                    port: 9001

@@ -1,6 +1,8 @@
 ---
 - name: Load inventory from Terraform
   import_playbook: playbooks/00_setup_inventory.yaml
+  # also needed when running single tasks by tag
+  tags: [always]
 
 - name: Install Stackable Data Platform (Hive Metastore + Iceberg + Trino + OPA)
   hosts: clusters
