@@ -208,6 +208,10 @@
             enabled: false
           imagePullSecrets:
             - name: dagster-ghcr-pull-secret
+          # no usage statistics to Dagster Labs; also keeps webserver,
+          # daemon and run pods from writing them under DAGSTER_HOME
+          telemetry:
+            enabled: false
 
     - name: Set up TLS certificate for Dagster
       ansible.builtin.include_role:
