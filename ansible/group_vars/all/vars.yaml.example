@@ -97,6 +97,10 @@ oauth_provider: "oidc"
 # Keycloak client id for oauth2_proxy itself - the matching client secret
 # is not stored here, see vault.yaml.example
 oauth_client_id: "oauth2-proxy"
+# Keycloak group whose members may log in through oauth2_proxy (today:
+# Dagster). Created by roles/keycloak_config; add members by hand in the
+# Keycloak admin console. Users outside it get 403 after login.
+oauth_allowed_group: "dagster-users"
 
 # --- sample web app protected behind oauth2_proxy ---
 # no playbook actually deploys this app (yet) - it only defines where

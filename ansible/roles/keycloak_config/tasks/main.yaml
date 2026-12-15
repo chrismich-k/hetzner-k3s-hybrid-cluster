@@ -40,6 +40,19 @@
           - "https://{{ auth_domain }}/oauth2/callback"
         web_origins:
           - "https://{{ auth_domain }}"
+        # puts the user's Keycloak groups into the token as "groups" (plain
+        # names, no leading "/"), which oauth2_proxy checks against
+        # oauth_allowed_group
+        protocol_mappers:
+          - name: groups
+            protocol: openid-connect
+            protocolMapper: oidc-group-membership-mapper
+            config:
+              claim.name: groups
+              full.path: "false"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
         state: present
       register: keycloak_config_kc_client_result
       # Keycloak's pod can be Running/ready-for-traffic before it has actually
@@ -48,6 +61,18 @@
       until: keycloak_config_kc_client_result is succeeded
       retries: 10
       delay: 15
+
+    # members are managed by hand in Keycloak (Groups, or a user's Groups
+    # tab): only members can log in through oauth2_proxy
+    - name: Ensure the oauth2_proxy login group exists in Keycloak
+      community.general.keycloak_group:
+        auth_keycloak_url: "https://{{ keycloak_domain }}"
+        auth_realm: master
+        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
+        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        realm: "{{ realm_name }}"
+        name: "{{ oauth_allowed_group }}"
+        state: present
 
     # community.general.keycloak_client NEVER returns the real secret: its
     # sanitize_cr() helper unconditionally overwrites result.end_state.secret

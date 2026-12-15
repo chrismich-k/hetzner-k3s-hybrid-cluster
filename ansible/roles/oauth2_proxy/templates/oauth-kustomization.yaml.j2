@@ -19,6 +19,13 @@ configMapGenerator:
       - OAUTH2_PROXY_COOKIE_DOMAINS=".{{ cluster_domain }}"
       - OAUTH2_PROXY_UPSTREAMS=static://200   # file:///dev/null
       - OAUTH2_PROXY_EMAIL_DOMAINS=*
+      # only members of this Keycloak group get a session (checked at login
+      # and on every request); everyone else gets 403 after login
+      - OAUTH2_PROXY_ALLOWED_GROUPS={{ oauth_allowed_group }}
+      # set explicitly: with ALLOWED_GROUPS and no scope oauth2_proxy adds
+      # the "groups" scope, which Keycloak doesn't have (invalid_scope). The
+      # groups claim comes from the client's group mapper (keycloak_config).
+      - OAUTH2_PROXY_SCOPE=openid email profile
       - OAUTH2_PROXY_INSECURE_OIDC_ALLOW_UNVERIFIED_EMAIL="true"
       - OAUTH2_PROXY_REDIRECT_URL="https://{{ auth_domain }}/oauth2/callback"
       - OAUTH2_PROXY_DEFAULT_REDIRECT_URL=https://{{ app_domain }}
