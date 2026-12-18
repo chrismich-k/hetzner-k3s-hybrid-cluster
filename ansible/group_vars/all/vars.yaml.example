@@ -102,6 +102,13 @@ oauth_client_id: "oauth2-proxy"
 # Keycloak admin console. Users outside it get 403 after login.
 oauth_allowed_group: "dagster-users"
 
+# GitOps apps with their own Keycloak realm, managed by their
+# keycloak-config-cli Job (Argo CD): roles/keycloak_config creates a master
+# realm client "keycloak-config-cli-<app>" for each, allowed to create
+# realms (and so to administer the realms it created)
+keycloak_config_cli_apps:
+  - mein-sonnenstrom
+
 # --- sample web app protected behind oauth2_proxy ---
 # no playbook actually deploys this app (yet) - it only defines where
 # oauth2_proxy sends users after a successful login

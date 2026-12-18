@@ -1,0 +1,39 @@
+---
+# included per app by main.yaml (loop_var keycloak_config_cli_app)
+- name: Set up the keycloak-config-cli client of {{ keycloak_config_cli_app }}
+  community.general.keycloak_client:
+    auth_keycloak_url: "https://{{ keycloak_domain }}"
+    auth_realm: master
+    auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
+    auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+    realm: master
+    client_id: "keycloak-config-cli-{{ keycloak_config_cli_app }}"
+    name: "keycloak-config-cli {{ keycloak_config_cli_app }}"
+    description: >-
+      creates and updates the realm of the GitOps app
+      {{ keycloak_config_cli_app }} (Argo CD Job)
+    enabled: true
+    protocol: openid-connect
+    public_client: false
+    client_authenticator_type: client-secret
+    # client credentials only, no user login through this client
+    service_accounts_enabled: true
+    standard_flow_enabled: false
+    implicit_flow_enabled: false
+    direct_access_grants_enabled: false
+    state: present
+  no_log: true
+
+- name: Allow the keycloak-config-cli client of {{ keycloak_config_cli_app }} to create realms
+  community.general.keycloak_user_rolemapping:
+    auth_keycloak_url: "https://{{ keycloak_domain }}"
+    auth_realm: master
+    auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
+    auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+    realm: master
+    service_account_user_client_id: "keycloak-config-cli-{{ keycloak_config_cli_app }}"
+    # realm role (no client_id)
+    roles:
+      - name: create-realm
+    state: present
+  no_log: true
