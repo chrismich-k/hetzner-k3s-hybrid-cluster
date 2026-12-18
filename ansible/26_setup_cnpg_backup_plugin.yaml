@@ -1,0 +1,21 @@
+---
+# Installs or upgrades only the Barman Cloud plugin of CloudNativePG on an
+# existing cluster, without the rest of
+# 01_setup_hetzner_hybrid_cluster.yaml (which includes it too).
+
+- name: Load inventory from Terraform
+  import_playbook: playbooks/00_setup_inventory.yaml
+
+- name: Install the CloudNativePG backup plugin
+  hosts: clusters
+  become: true
+  environment:
+    KUBECONFIG: "{{ custom_kubeconfig }}"
+  module_defaults:
+    kubernetes.core.k8s:
+      kubeconfig: "{{ custom_kubeconfig }}"
+  tasks:
+    - name: Install the Barman Cloud plugin
+      ansible.builtin.include_role:
+        name: cloudnative_pg
+        tasks_from: barman_plugin

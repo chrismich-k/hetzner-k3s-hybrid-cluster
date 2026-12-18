@@ -13,3 +13,6 @@
         release_namespace: cnpg-system
         create_namespace: true
         wait: true
+
+- name: Install the Barman Cloud plugin for backups to S3
+  ansible.builtin.import_tasks: barman_plugin.yaml

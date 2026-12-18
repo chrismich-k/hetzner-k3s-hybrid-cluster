@@ -1,0 +1,32 @@
+---
+# Backup of CNPG databases to S3 object storage (base backups and WAL
+# archive): a Cluster refers to an ObjectStore resource via spec.plugins.
+# Needs cert-manager for the TLS between operator and plugin, and has to run
+# in the operator's namespace (the manifest sets cnpg-system). Installing it
+# changes nothing for clusters that do not use it.
+- name: Download the Barman Cloud plugin manifest
+  ansible.builtin.uri:
+    url: "https://github.com/cloudnative-pg/plugin-barman-cloud/releases/download/\
+      {{ cloudnative_pg_barman_plugin_version }}/manifest.yaml"
+    return_content: true
+  register: cloudnative_pg_barman_manifest
+  until: cloudnative_pg_barman_manifest is succeeded
+  retries: 5
+  delay: 5
+
+- name: Apply the Barman Cloud plugin
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ cloudnative_pg_barman_manifest.content | from_yaml_all | select | list }}"
+
+- name: Wait for the Barman Cloud plugin
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: barman-cloud
+    namespace: cnpg-system
+    wait: true
+    wait_condition:
+      type: Available
+      status: "True"
+    wait_timeout: 180
