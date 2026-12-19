@@ -55,6 +55,9 @@ Two tools, always run in this order:
   (node memory, NotReady nodes, crash loops, stuck pods, ...) to Slack, if
   `vault_alertmanager_slack_webhook_url` is set; routing in
   `ansible/roles/kube_prometheus_stack/vars/main.yaml`.
+* Alerts for failed or missing CloudNativePG backups (Barman Cloud plugin)
+  and failing WAL archiving. `ansible/27_setup_cnpg_backup_alerts.yaml`
+  installs only these rules on an existing cluster.
 
 **`ansible/04_setup_argocd.yaml` (ArgoCD, builds on 01 and 02):**
 

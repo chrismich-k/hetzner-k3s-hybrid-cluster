@@ -1,0 +1,8 @@
+---
+- name: Create alert rules for CloudNativePG backups
+  kubernetes.core.k8s:
+    state: present
+    namespace: "{{ monitoring_namespace }}"
+    # lookup results are not templated again, so Prometheus' own
+    # placeholders in the file stay as they are
+    definition: "{{ lookup('ansible.builtin.file', 'cnpg_backup_alerts.yaml') | from_yaml }}"

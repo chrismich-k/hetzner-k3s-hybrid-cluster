@@ -1,0 +1,77 @@
+# Alerts for every CloudNativePG cluster with backups through the Barman
+# Cloud plugin; clusters without the plugin don't have these metrics.
+# Alertmanager sends severity warning/critical to Slack (vars/main.yaml).
+#
+# The metrics only carry the pod name, so the cluster name is cut out of it
+# ("my-db-1" -> "my-db"). Comparing per cluster instead of per pod keeps a
+# former primary with an old failure from alerting after a switchover.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: cnpg-backup
+  labels:
+    # the Prometheus of kube-prometheus-stack selects rules by this label
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: cnpg-backup
+      rules:
+        - alert: CNPGBackupFailed
+          expr: |
+            max by (namespace, cnpg_cluster) (label_replace(
+              barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp,
+              "cnpg_cluster", "$1", "pod", "(.+)-[0-9]+"))
+            >
+            max by (namespace, cnpg_cluster) (label_replace(
+              barman_cloud_cloudnative_pg_io_last_available_backup_timestamp,
+              "cnpg_cluster", "$1", "pod", "(.+)-[0-9]+"))
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Backup of database {{ $labels.cnpg_cluster }} failed"
+            description: >-
+              The last base backup failed and none has succeeded since. See
+              `kubectl -n {{ $labels.namespace }} get backups.postgresql.cnpg.io`.
+
+        # Also covers a schedule that no longer runs, a first backup that
+        # never succeeds (timestamp 0) and metrics that disappeared:
+        # last_over_time keeps the last known value for 3 days. Deleting a
+        # database on purpose therefore alerts too, until those 3 days are
+        # over. Expects daily backups.
+        - alert: CNPGBackupTooOld
+          expr: |
+            time() - max by (namespace, cnpg_cluster) (label_replace(
+              last_over_time(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp[3d]),
+              "cnpg_cluster", "$1", "pod", "(.+)-[0-9]+"))
+            > 30 * 3600
+          for: 30m
+          labels:
+            severity: critical
+          annotations:
+            summary: "No recent backup of database {{ $labels.cnpg_cluster }}"
+            description: >-
+              There has been no successful base backup for more than 30 hours.
+              See `kubectl -n {{ $labels.namespace }} get
+              scheduledbackups.postgresql.cnpg.io,backups.postgresql.cnpg.io`.
+
+        # Postgres keeps WAL until it is archived, so the volume fills up
+        - alert: CNPGWalArchivingFailing
+          expr: |
+            max by (namespace, cnpg_cluster) (label_replace(
+              cnpg_pg_stat_archiver_last_failed_time,
+              "cnpg_cluster", "$1", "pod", "(.+)-[0-9]+"))
+            >
+            max by (namespace, cnpg_cluster) (label_replace(
+              cnpg_pg_stat_archiver_last_archived_time,
+              "cnpg_cluster", "$1", "pod", "(.+)-[0-9]+"))
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: "WAL archiving of database {{ $labels.cnpg_cluster }} is failing"
+            description: >-
+              Recent changes are not backed up, and the volume fills up if
+              this lasts. See the conditions of `kubectl -n
+              {{ $labels.namespace }} describe clusters.postgresql.cnpg.io
+              {{ $labels.cnpg_cluster }}`.

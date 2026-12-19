@@ -1,0 +1,21 @@
+---
+# Installs or updates only the alert rules for CloudNativePG backups on an
+# existing cluster, without the rest of 03_setup_monitoring.yaml (which
+# includes them too).
+
+- name: Load inventory from Terraform
+  import_playbook: playbooks/00_setup_inventory.yaml
+
+- name: Install the alert rules for CloudNativePG backups
+  hosts: clusters
+  become: true
+  environment:
+    KUBECONFIG: "{{ custom_kubeconfig }}"
+  module_defaults:
+    kubernetes.core.k8s:
+      kubeconfig: "{{ custom_kubeconfig }}"
+  tasks:
+    - name: Create the alert rules
+      ansible.builtin.include_role:
+        name: kube_prometheus_stack
+        tasks_from: cnpg_backup_alerts

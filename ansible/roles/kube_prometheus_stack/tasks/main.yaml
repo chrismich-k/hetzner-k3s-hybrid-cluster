@@ -303,6 +303,9 @@
             podMetricsEndpoints:
               - port: metrics
 
+    - name: Create alert rules for CloudNativePG backups
+      ansible.builtin.import_tasks: cnpg_backup_alerts.yaml
+
     - name: Add CloudNativePG Grafana dashboards Helm repository
       kubernetes.core.helm_repository:
         name: cnpg-grafana
