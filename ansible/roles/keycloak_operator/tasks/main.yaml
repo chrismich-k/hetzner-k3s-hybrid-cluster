@@ -78,6 +78,31 @@
           spec:
             insecureSkipVerify: true
 
+    # login theme "ktest" (files/themes/ktest/login): Keycloak's own plus a
+    # footer linking to the Impressum and Datenschutz of the application the
+    # user comes from; a realm uses it with loginTheme "ktest". Mounted from
+    # this ConfigMap into the Keycloak pod (unsupported.podTemplate below);
+    # the checksum annotation restarts the pod when a file changes, since
+    # Keycloak caches themes
+    - name: Read the files of the ktest login theme
+      ansible.builtin.set_fact:
+        keycloak_theme_data:
+          theme.properties: "{{ lookup('file', 'themes/ktest/login/theme.properties') }}"
+          footer.ftl: "{{ lookup('file', 'themes/ktest/login/footer.ftl') }}"
+          messages_de.properties: "{{ lookup('file', 'themes/ktest/login/messages/messages_de.properties') }}"
+          messages_en.properties: "{{ lookup('file', 'themes/ktest/login/messages/messages_en.properties') }}"
+
+    - name: Create ConfigMap with the ktest login theme
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: keycloak-theme-ktest
+            namespace: keycloak
+          data: "{{ keycloak_theme_data }}"
+
     - name: Create Keycloak instance (without operator ingress)
       kubernetes.core.k8s:
         state: present
@@ -110,6 +135,33 @@
               httpEnabled: true
             proxy:
               headers: xforwarded
+            # the ktest login theme (ConfigMap above) as
+            # /opt/keycloak/themes/ktest/login; the operator merges this into
+            # the pod of its StatefulSet
+            unsupported:
+              podTemplate:
+                metadata:
+                  annotations:
+                    ktest/theme-checksum: "{{ keycloak_theme_data | to_json | hash('sha256') }}"
+                spec:
+                  containers:
+                    - volumeMounts:
+                        - name: theme-ktest
+                          mountPath: /opt/keycloak/themes/ktest/login
+                          readOnly: true
+                  volumes:
+                    - name: theme-ktest
+                      configMap:
+                        name: keycloak-theme-ktest
+                        items:
+                          - key: theme.properties
+                            path: theme.properties
+                          - key: footer.ftl
+                            path: footer.ftl
+                          - key: messages_de.properties
+                            path: messages/messages_de.properties
+                          - key: messages_en.properties
+                            path: messages/messages_en.properties
 
     - name: Wait 15 seconds for keycloak-service to be ready
       ansible.builtin.pause:
