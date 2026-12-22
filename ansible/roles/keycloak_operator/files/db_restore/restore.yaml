@@ -1,0 +1,71 @@
+# Temporary copy of Keycloak's database, restored from the backup in S3.
+# Applied and deleted by hand, see README.md; no playbook uses this file.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: keycloak-db-restore
+  namespace: keycloak
+spec:
+  instances: 1
+  # same version as the original (../../tasks/db.yaml)
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.2
+  bootstrap:
+    recovery:
+      source: origin
+      database: keycloak
+      owner: keycloak
+      # Without a target: the latest state in the backup. For an earlier one
+      # (UTC, after the end of the first backup, at most 30 days ago):
+      # recoveryTarget:
+      #   targetTime: "2026-12-31T12:00:00Z"
+  externalClusters:
+    # only read from; without spec.plugins this copy writes no backups
+    - name: origin
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: keycloak-db-backup
+          # directory in the bucket (keycloak_db_backup_server_name); differs
+          # after a total loss, see README.md
+          serverName: keycloak-db
+  storage:
+    size: 10Gi
+    storageClass: local-path
+  affinity:
+    nodeSelector:
+      node-purpose/infrastructure: "true"
+    tolerations:
+      - key: node.kubernetes.io/network-unavailable
+        operator: Exists
+        effect: NoSchedule
+---
+# The copy holds password hashes and signing keys: reachable only for the
+# operator and Prometheus
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: keycloak-db-restore
+  namespace: keycloak
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: keycloak-db-restore
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: keycloak-db-restore
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cnpg-system
+      ports:
+        - port: 8000
+        - port: 5432
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - port: 9187

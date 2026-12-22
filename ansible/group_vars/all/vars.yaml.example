@@ -83,6 +83,13 @@ demo_app_user: "app_user"
 keycloak_version: "26.7.0"
 # where the Keycloak admin console/API itself is exposed
 keycloak_domain: "keycloak.{{ cluster_domain }}"
+# Optional: continuous backup of Keycloak's database (all realms and users)
+# to an S3 bucket outside the cluster. Needs
+# vault_keycloak_db_backup_access_key/_secret_key in vault.yaml. Better a
+# bucket of its own: whoever can read it has all password hashes and signing
+# keys. More settings: roles/keycloak_operator/defaults/main.yaml
+# keycloak_db_backup_destination: "s3://<bucket-name>/keycloak"
+# keycloak_db_backup_endpoint_url: "https://<location>.your-objectstorage.com"
 # where oauth2_proxy's own endpoints (login redirect, /oauth2/callback) are
 # exposed - deliberately a different subdomain from keycloak_domain
 auth_domain: "auth.{{ cluster_domain }}"

@@ -1,0 +1,13 @@
+---
+# Backup of Keycloak's database to S3 object storage, see tasks/db.yaml.
+# Where to, e.g. "s3://my-bucket/keycloak"; empty: no backup. Needs
+# vault_keycloak_db_backup_access_key/_secret_key in vault.yaml.
+keycloak_db_backup_destination: ""
+# S3 endpoint of the bucket, e.g. "https://fsn1.your-objectstorage.com"
+keycloak_db_backup_endpoint_url: ""
+# how far back the database can be restored
+keycloak_db_backup_retention: "30d"
+# directory below the destination. Only change it after the database was
+# lost and set up anew: CloudNativePG does not mix a new database with the
+# backups of an old one (files/db_restore/README.md).
+keycloak_db_backup_server_name: "keycloak-db"

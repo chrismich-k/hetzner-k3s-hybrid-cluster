@@ -1,0 +1,22 @@
+---
+# Turns on (or updates) only the backup of Keycloak's database on an existing
+# cluster, without the rest of 02_setup_identity_platform.yaml (which
+# includes it too). Needs the Barman Cloud plugin
+# (26_setup_cnpg_backup_plugin.yaml) and keycloak_db_backup_destination.
+
+- name: Load inventory from Terraform
+  import_playbook: playbooks/00_setup_inventory.yaml
+
+- name: Set up the backup of Keycloak's database
+  hosts: clusters
+  become: true
+  environment:
+    KUBECONFIG: "{{ custom_kubeconfig }}"
+  module_defaults:
+    kubernetes.core.k8s:
+      kubeconfig: "{{ custom_kubeconfig }}"
+  tasks:
+    - name: Set up the database and its backup
+      ansible.builtin.include_role:
+        name: keycloak_operator
+        tasks_from: db

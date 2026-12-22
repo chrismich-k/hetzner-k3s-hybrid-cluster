@@ -1,0 +1,214 @@
+---
+# Keycloak's Postgres and, if keycloak_db_backup_destination is set, its
+# continuous backup to S3 (CloudNativePG's Barman Cloud plugin, installed by
+# roles/cloudnative_pg): a base backup every day plus all changes at most
+# about five minutes later. It holds all realms with their users, password
+# hashes and signing keys. Restore: files/db_restore/README.md. The alerts of
+# roles/kube_prometheus_stack cover this database as soon as it has backups.
+- name: Check the backup settings
+  ansible.builtin.assert:
+    that:
+      - keycloak_db_backup_destination is match('s3://[^/]+')
+      - keycloak_db_backup_endpoint_url is match('https?://')
+      - vault_keycloak_db_backup_access_key | default('') | length > 0
+      - vault_keycloak_db_backup_secret_key | default('') | length > 0
+    fail_msg: >-
+      keycloak_db_backup_destination also needs
+      keycloak_db_backup_endpoint_url (vars.yaml) and
+      vault_keycloak_db_backup_access_key/_secret_key (vault.yaml)
+    quiet: true
+  when: keycloak_db_backup_destination | length > 0
+
+- name: Create Secret with the S3 key for the backup
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: keycloak-db-backup
+        namespace: keycloak
+      type: Opaque
+      stringData:
+        ACCESS_KEY_ID: "{{ vault_keycloak_db_backup_access_key }}"
+        SECRET_ACCESS_KEY: "{{ vault_keycloak_db_backup_secret_key }}"
+  no_log: true
+  when: keycloak_db_backup_destination | length > 0
+
+- name: Create ObjectStore for the backup
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: barmancloud.cnpg.io/v1
+      kind: ObjectStore
+      metadata:
+        name: keycloak-db-backup
+        namespace: keycloak
+      spec:
+        retentionPolicy: "{{ keycloak_db_backup_retention }}"
+        configuration:
+          destinationPath: "{{ keycloak_db_backup_destination }}"
+          endpointURL: "{{ keycloak_db_backup_endpoint_url }}"
+          s3Credentials:
+            accessKeyId:
+              name: keycloak-db-backup
+              key: ACCESS_KEY_ID
+            secretAccessKey:
+              name: keycloak-db-backup
+              key: SECRET_ACCESS_KEY
+          wal:
+            compression: gzip
+          data:
+            compression: gzip
+        instanceSidecarConfiguration:
+          env:
+            # S3 stores other than AWS may reject the SDK's newer checksums
+            - name: AWS_REQUEST_CHECKSUM_CALCULATION
+              value: when_required
+            - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+              value: when_required
+          resources:
+            requests:
+              cpu: 10m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+  when: keycloak_db_backup_destination | length > 0
+
+# Turning the backup on restarts the database once (the plugin runs as a
+# sidecar), logins fail for that moment. Without a destination the field is
+# left out rather than emptied: a missing variable must not silently turn off
+# an existing backup.
+- name: Create CloudNativePG Postgres instance for Keycloak
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      metadata:
+        name: keycloak-db
+        namespace: keycloak
+      spec: "{{ keycloak_db_spec | combine(keycloak_db_backup_spec if keycloak_db_backup_destination | length > 0 else {}) }}"
+  vars:
+    keycloak_db_spec:
+      # single-instance cluster for minimal resources and isolation
+      instances: 1
+
+      # officially supported Postgres version for Keycloak
+      imageName: ghcr.io/cloudnative-pg/postgresql:16.2
+
+      # storage config for the DB
+      storage:
+        size: 10Gi
+        # replace 'local-path' with your actual StorageClass on the robot cluster (e.g. rook-ceph, local-path, etc.)
+        storageClass: "local-path"
+
+      # local-path volumes are bound to their node - pin to the infrastructure
+      # node (hrobot), instead of landing on an ephemeral hcloud agent at random
+      affinity:
+        nodeSelector:
+          "node-purpose/infrastructure": "true"
+        tolerations:
+          - key: "node.kubernetes.io/network-unavailable"
+            operator: "Exists"
+            effect: "NoSchedule"
+
+      # define the app database and user here
+      bootstrap:
+        initdb:
+          database: keycloak
+          owner: keycloak
+    keycloak_db_backup_spec:
+      plugins:
+        - name: barman-cloud.cloudnative-pg.io
+          isWALArchiver: true
+          parameters:
+            barmanObjectName: keycloak-db-backup
+            serverName: "{{ keycloak_db_backup_server_name }}"
+
+- name: Schedule the backup and wait for the first one
+  when:
+    - keycloak_db_backup_destination | length > 0
+    - not ansible_check_mode
+  block:
+    # a backup requested before the sidecar runs would fail
+    - name: Wait for the database with the backup sidecar
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Pod
+        namespace: keycloak
+        label_selectors:
+          - cnpg.io/cluster=keycloak-db
+          - cnpg.io/instanceRole=primary
+        field_selectors:
+          - status.phase=Running
+      register: keycloak_db_pods
+      until: >-
+        keycloak_db_pods.resources | default([])
+        | selectattr('metadata.deletionTimestamp', 'undefined')
+        | selectattr('spec.initContainers', 'defined')
+        | map(attribute='spec.initContainers') | flatten
+        | selectattr('name', 'equalto', 'plugin-barman-cloud')
+        | list | length > 0
+        and keycloak_db_pods.resources
+        | map(attribute='status.conditions') | flatten
+        | selectattr('type', 'equalto', 'Ready')
+        | rejectattr('status', 'equalto', 'True') | list | length == 0
+      retries: 60
+      delay: 5
+
+    - name: Create ScheduledBackup
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: postgresql.cnpg.io/v1
+          kind: ScheduledBackup
+          metadata:
+            name: keycloak-db
+            namespace: keycloak
+          spec:
+            # six fields, starting with seconds: daily at 02:45 UTC
+            schedule: "0 45 2 * * *"
+            # the first one right away: a WAL archive alone cannot be restored
+            immediate: true
+            backupOwnerReference: self
+            cluster:
+              name: keycloak-db
+            method: plugin
+            pluginConfiguration:
+              name: barman-cloud.cloudnative-pg.io
+
+    # stays off if the directory holds the backups of another database, see
+    # keycloak_db_backup_server_name
+    - name: Wait for the archiving of changes
+      kubernetes.core.k8s_info:
+        api_version: postgresql.cnpg.io/v1
+        kind: Cluster
+        name: keycloak-db
+        namespace: keycloak
+      register: keycloak_db_cluster
+      until: >-
+        keycloak_db_cluster.resources | default([])
+        | map(attribute='status.conditions') | flatten
+        | selectattr('type', 'equalto', 'ContinuousArchiving')
+        | selectattr('status', 'equalto', 'True')
+        | list | length > 0
+      retries: 24
+      delay: 5
+
+    # it starts with a checkpoint, which Postgres may spread over 5 minutes
+    - name: Wait for a completed backup
+      kubernetes.core.k8s_info:
+        api_version: postgresql.cnpg.io/v1
+        kind: Backup
+        namespace: keycloak
+        label_selectors:
+          - cnpg.io/cluster=keycloak-db
+      register: keycloak_db_backups
+      until: >-
+        keycloak_db_backups.resources | default([])
+        | selectattr('status.phase', 'defined')
+        | selectattr('status.phase', 'equalto', 'completed')
+        | list | length > 0
+      retries: 120
+      delay: 5

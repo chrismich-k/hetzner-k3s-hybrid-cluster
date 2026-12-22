@@ -21,6 +21,12 @@
 vault_keycloak_bootstrap_admin_user: "admin"
 vault_keycloak_bootstrap_admin_password: "securepassword"
 
+# S3 key for the backup of Keycloak's database (roles/keycloak_operator),
+# only needed if vars.yaml sets keycloak_db_backup_destination. Hetzner:
+# console, "Security" -> "S3 credentials"
+# vault_keycloak_db_backup_access_key: "<access key>"
+# vault_keycloak_db_backup_secret_key: "<secret key>"
+
 # oauth2_proxy cookie-signing secret (roles/oauth2_proxy,
 # OAUTH2_PROXY_COOKIE_SECRET) - encrypts/signs the session cookie, separate
 # from the OIDC client secret below. Must be 16, 24, or 32 raw bytes (for

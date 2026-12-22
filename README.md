@@ -43,6 +43,10 @@ Two tools, always run in this order:
 
 * Keycloak as identity provider (operator + realm/client setup, with its
   own dedicated CloudNativePG-backed Postgres database).
+* Optional: continuous backup of that database to S3
+  (`keycloak_db_backup_destination`). `ansible/28_setup_keycloak_db_backup.yaml`
+  turns on only this on an existing cluster; restore as described in
+  `ansible/roles/keycloak_operator/files/db_restore/README.md`.
 * oauth2_proxy in front of Traefik, redirecting to Keycloak for login.
 
 **`ansible/03_setup_monitoring.yaml` (Monitoring, builds on 01 and 02)**:

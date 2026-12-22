@@ -28,43 +28,8 @@
             username: "{{ vault_keycloak_bootstrap_admin_user }}"
             password: "{{ vault_keycloak_bootstrap_admin_password }}"
 
-    # DB for keycloak
-    - name: Create CloudNativePG Postgres instance for Keycloak
-      kubernetes.core.k8s:
-        definition:
-          apiVersion: postgresql.cnpg.io/v1
-          kind: Cluster
-          metadata:
-            name: keycloak-db
-            namespace: keycloak
-          spec:
-            # single-instance cluster for minimal resources and isolation
-            instances: 1
-
-            # officially supported Postgres version for Keycloak
-            imageName: ghcr.io/cloudnative-pg/postgresql:16.2
-
-            # storage config for the DB
-            storage:
-              size: 10Gi
-              # replace 'local-path' with your actual StorageClass on the robot cluster (e.g. rook-ceph, local-path, etc.)
-              storageClass: "local-path"
-
-            # local-path volumes are bound to their node - pin to the infrastructure
-            # node (hrobot), instead of landing on an ephemeral hcloud agent at random
-            affinity:
-              nodeSelector:
-                "node-purpose/infrastructure": "true"
-              tolerations:
-                - key: "node.kubernetes.io/network-unavailable"
-                  operator: "Exists"
-                  effect: "NoSchedule"
-
-            # define the app database and user here
-            bootstrap:
-              initdb:
-                database: keycloak
-                owner: keycloak
+    - name: Set up the database for Keycloak and its backup
+      ansible.builtin.include_tasks: db.yaml
 
     - name: Create Traefik ServersTransport for Keycloak
       kubernetes.core.k8s:
