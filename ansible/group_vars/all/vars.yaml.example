@@ -80,7 +80,7 @@ demo_app_user: "app_user"
 
 # tag of github.com/keycloak/keycloak-k8s-resources to install the operator
 # CRDs/manifests from
-keycloak_version: "26.7.0"
+keycloak_version: "26.7.5"
 # where the Keycloak admin console/API itself is exposed
 keycloak_domain: "keycloak.{{ cluster_domain }}"
 # Optional: continuous backup of Keycloak's database (all realms and users)
