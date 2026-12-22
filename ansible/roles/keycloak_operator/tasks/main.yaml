@@ -13,6 +13,11 @@
       register: keycloak_operator_kustomize_result
       changed_when: "'created' in keycloak_operator_kustomize_result.stdout or 'configured' in keycloak_operator_kustomize_result.stdout"
 
+    - name: Wait for the rollout of the Keycloak operator
+      ansible.builtin.command:
+        cmd: kubectl -n keycloak rollout status deployment/keycloak-operator --timeout=5m
+      changed_when: false
+
     - name: Create static Keycloak admin secret
       kubernetes.core.k8s:
         state: present
@@ -128,9 +133,56 @@
                           - key: messages_en.properties
                             path: messages/messages_en.properties
 
-    - name: Wait 15 seconds for keycloak-service to be ready
-      ansible.builtin.pause:
-        seconds: 15
+    # Both waits are needed, in this order. The first one: the operator has
+    # processed the current Keycloak resource. After a mere version change
+    # that resource is unchanged and still reports the old instance as ready,
+    # so the second one checks what actually runs: the image of
+    # keycloak_version, rolled out completely. Otherwise keycloak_config could
+    # still talk to the old instance and fail when it is shut down.
+    - name: Wait for the operator to process the Keycloak resource
+      kubernetes.core.k8s_info:
+        api_version: k8s.keycloak.org/v2beta1
+        kind: Keycloak
+        name: main-keycloak
+        namespace: keycloak
+      register: keycloak_operator_cr
+      until: >-
+        keycloak_operator_cr.resources | default([]) | length > 0
+        and keycloak_operator_cr.resources
+        | map(attribute='status.conditions', default=[]) | flatten
+        | selectattr('type', 'equalto', 'Ready')
+        | selectattr('status', 'equalto', 'True')
+        | selectattr('observedGeneration', 'defined')
+        | selectattr('observedGeneration', 'equalto',
+                     keycloak_operator_cr.resources[0].metadata.generation)
+        | list | length > 0
+      retries: 60
+      delay: 10
+      when: not ansible_check_mode
+
+    # an update to a new version stops the old pod first and may migrate the
+    # database when the new one starts
+    - name: Wait for the rollout of Keycloak {{ keycloak_version }}
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: StatefulSet
+        name: main-keycloak
+        namespace: keycloak
+      register: keycloak_operator_sts
+      until: >-
+        keycloak_operator_sts.resources | default([]) | length > 0
+        and (keycloak_operator_sts.resources[0].spec.template.spec.containers
+             | map(attribute='image') | first).endswith(':' ~ keycloak_version)
+        and keycloak_operator_sts.resources[0].status.observedGeneration | default(0)
+            == keycloak_operator_sts.resources[0].metadata.generation
+        and keycloak_operator_sts.resources[0].status.currentRevision | default('')
+            == keycloak_operator_sts.resources[0].status.updateRevision | default('-')
+        and keycloak_operator_sts.resources[0].spec.replicas > 0
+        and keycloak_operator_sts.resources[0].status.readyReplicas | default(0)
+            == keycloak_operator_sts.resources[0].spec.replicas
+      retries: 60
+      delay: 10
+      when: not ansible_check_mode
 
     - name: Set up TLS certificate for Keycloak
       ansible.builtin.include_role:
