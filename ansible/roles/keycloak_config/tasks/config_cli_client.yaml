@@ -24,6 +24,25 @@
     state: present
   no_log: true
 
+# Since Keycloak 26.8.2 the Admin API rejects tokens without this client scope
+# (401); an upgrade only assigns it to Keycloak's own admin clients. A task of
+# its own, since default_client_scopes in the task above would replace
+# Keycloak's default scopes when it creates the client. Before 26.8.2 the
+# scope does not exist and this changes nothing.
+- name: Allow the keycloak-config-cli client of {{ keycloak_config_cli_app }} to use the Admin API
+  community.general.keycloak_client:
+    auth_keycloak_url: "https://{{ keycloak_domain }}"
+    auth_realm: master
+    auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
+    auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+    realm: master
+    client_id: "keycloak-config-cli-{{ keycloak_config_cli_app }}"
+    default_client_scopes:
+      - kc-admin-api
+    client_scopes_behavior: patch
+    state: present
+  no_log: true
+
 - name: Allow the keycloak-config-cli client of {{ keycloak_config_cli_app }} to create realms
   community.general.keycloak_user_rolemapping:
     auth_keycloak_url: "https://{{ keycloak_domain }}"

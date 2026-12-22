@@ -50,6 +50,21 @@
       retries: 10
       delay: 15
 
+    # required by the Admin API since Keycloak 26.8.2, see
+    # roles/keycloak_config/tasks/config_cli_client.yaml
+    - name: Allow the user-info-fetcher client to use the Admin API
+      community.general.keycloak_client:
+        auth_keycloak_url: "https://{{ keycloak_domain }}"
+        auth_realm: master
+        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
+        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        realm: "{{ realm_name }}"
+        client_id: "{{ opa_user_info_fetcher_client_id }}"
+        default_client_scopes:
+          - kc-admin-api
+        client_scopes_behavior: patch
+        state: present
+
     # read-only access to users and their groups, nothing else
     - name: Allow the user-info-fetcher service account to read users
       community.general.keycloak_user_rolemapping:
