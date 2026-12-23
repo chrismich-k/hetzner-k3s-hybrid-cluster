@@ -1,0 +1,5 @@
+---
+# Name of this cluster in the display names of the realms, which authenticator
+# apps show for the one-time code: "ktest (juno): <user>". Default: the first
+# part of cluster_domain.
+keycloak_config_cluster_label: "{{ cluster_domain.split('.') | first }}"

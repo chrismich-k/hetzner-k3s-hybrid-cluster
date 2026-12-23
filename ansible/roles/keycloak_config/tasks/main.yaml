@@ -20,6 +20,9 @@
       delay: 15
       no_log: true
 
+    - name: Second factor and brute-force protection
+      ansible.builtin.include_tasks: login_security.yaml
+
     # a real user for logging into this realm is intentionally not created
     # here - that's only needed for actual app access/login, not for
     # installing the stack, and is left for the admin to add manually

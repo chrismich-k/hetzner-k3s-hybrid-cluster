@@ -1,0 +1,93 @@
+---
+# Second factor and brute-force protection. Realms of GitOps apps
+# (keycloak_config_cli_apps) are not touched, they are managed by their
+# keycloak-config-cli Job.
+
+# Like Keycloak's own "browser" flow, but the one-time code is required for
+# everybody instead of only for users who have set it up: who has not, must do
+# so at the next login. Lost device: delete the user's "Otp" credential in the
+# admin console (Users, Credentials), the next login sets up a new one.
+- name: Create the login flow with a mandatory second factor
+  community.general.keycloak_authentication:
+    auth_keycloak_url: "https://{{ keycloak_domain }}"
+    auth_realm: master
+    auth_client_id: "{{ keycloak_ansible_client_id }}"
+    auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
+    realm: "{{ realm_name }}"
+    alias: browser-2fa
+    description: user name, password and one-time code, all required
+    providerId: basic-flow
+    authenticationExecutions:
+      # an existing session (SSO). Sessions from before this flow was in use
+      # stay valid without a second factor until they expire or are signed out
+      - providerId: auth-cookie
+        requirement: ALTERNATIVE
+      - displayName: browser-2fa forms
+        requirement: ALTERNATIVE
+      - providerId: auth-username-password-form
+        requirement: REQUIRED
+        flowAlias: browser-2fa forms
+      - providerId: auth-otp-form
+        requirement: REQUIRED
+        flowAlias: browser-2fa forms
+    state: present
+
+# only now that the flow is complete: the realm logs in with it from here on
+- name: Use the login flow, name and protect realm {{ realm_name }} against brute force
+  community.general.keycloak_realm:
+    auth_keycloak_url: "https://{{ keycloak_domain }}"
+    auth_realm: master
+    auth_client_id: "{{ keycloak_ansible_client_id }}"
+    auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
+    realm: "{{ realm_name }}"
+    # shown on the login page and as the name of the entry in authenticator
+    # apps (existing entries keep their old name)
+    display_name: "{{ realm_name }} ({{ keycloak_config_cluster_label }})"
+    browser_flow: browser-2fa
+    brute_force_protected: true
+    permanent_lockout: false
+    # wait 1 minute after 5 failures, then longer, at most 15 minutes
+    failure_factor: 5
+    wait_increment_seconds: 60
+    max_failure_wait_seconds: 900
+    max_delta_time_seconds: 43200
+    minimum_quick_login_wait_seconds: 60
+    quick_login_check_milli_seconds: 1000
+    state: present
+
+- name: Name and protect realm master against brute force
+  community.general.keycloak_realm:
+    auth_keycloak_url: "https://{{ keycloak_domain }}"
+    auth_realm: master
+    auth_client_id: "{{ keycloak_ansible_client_id }}"
+    auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
+    realm: master
+    # Keycloak's default "Keycloak" does not tell realms and clusters apart
+    display_name: "Keycloak master ({{ keycloak_config_cluster_label }})"
+    brute_force_protected: true
+    permanent_lockout: false
+    failure_factor: 5
+    wait_increment_seconds: 60
+    max_failure_wait_seconds: 900
+    max_delta_time_seconds: 43200
+    minimum_quick_login_wait_seconds: 60
+    quick_login_check_milli_seconds: 1000
+    state: present
+
+# The master realm keeps Keycloak's own flow, which also takes recovery codes
+# and asks for a code once a user has set it up. New admins have to set it up
+# at their first login, existing ones are not changed.
+- name: Make new admins set up a second factor
+  community.general.keycloak_authentication_required_actions:
+    auth_keycloak_url: "https://{{ keycloak_domain }}"
+    auth_realm: master
+    auth_client_id: "{{ keycloak_ansible_client_id }}"
+    auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
+    realm: master
+    required_actions:
+      - alias: CONFIGURE_TOTP
+        name: Configure OTP
+        providerId: CONFIGURE_TOTP
+        enabled: true
+        defaultAction: true
+    state: present
