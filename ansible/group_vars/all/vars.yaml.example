@@ -322,6 +322,7 @@ dagster_app_user: "dagster"
 
 # separate, dedicate RustFS bucket for Dagster's own compute logs
 # (stdout/stderr from runs). Internal ClusterIP is fine here.
+dagster_rustfs_bucket: "dagster-compute-logs"
 dagster_rustfs_s3_host: "rustfs-svc.{{ rustfs_namespace }}.svc.cluster.local"
 dagster_rustfs_s3_port: 9000
 
