@@ -1,0 +1,102 @@
+---
+# The master realm client whose service account all roles use for the Admin
+# API (auth_client_id/auth_client_secret). The bootstrap admin is only needed
+# to set it up: on the first run, or while its secret in vault.yaml and in
+# Keycloak differ. That way admins can have a second factor, which a login
+# with user name and password from Ansible could not pass, and the bootstrap
+# admin can be disabled.
+- name: Check that the secret of the Ansible client is set
+  ansible.builtin.assert:
+    that:
+      - vault_keycloak_ansible_client_secret | default('') | length >= 32
+    fail_msg: >-
+      set vault_keycloak_ansible_client_secret in vault.yaml, at least 32
+      characters, e.g. from: openssl rand -hex 32
+    quiet: true
+
+# 400/401: the client does not exist yet or has another secret
+- name: Log in to Keycloak with the Ansible client
+  ansible.builtin.uri:
+    url: "https://{{ keycloak_domain }}/realms/master/protocol/openid-connect/token"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      grant_type: client_credentials
+      client_id: "{{ keycloak_ansible_client_id }}"
+      client_secret: "{{ vault_keycloak_ansible_client_secret }}"
+    status_code: [200, 400, 401]
+  register: keycloak_config_ansible_login
+  # Keycloak may still be starting, see the retry note in main.yaml
+  until: keycloak_config_ansible_login is succeeded
+  retries: 10
+  delay: 15
+  check_mode: false
+  no_log: true
+
+# 401/403: the client scope or the role is missing (an earlier run stopped
+# halfway)
+- name: Check that the Ansible client may administer Keycloak
+  ansible.builtin.uri:
+    url: "https://{{ keycloak_domain }}/admin/realms/master/clients?clientId={{ keycloak_ansible_client_id | urlencode }}"
+    headers:
+      Authorization: "Bearer {{ keycloak_config_ansible_login.json.access_token }}"
+    status_code: [200, 401, 403]
+  register: keycloak_config_ansible_access
+  when: keycloak_config_ansible_login.status == 200
+  check_mode: false
+  no_log: true
+
+- name: Set up the Ansible client with the bootstrap admin
+  when: keycloak_config_ansible_access.status | default(0) != 200
+  block:
+    - name: Create the Ansible client
+      community.general.keycloak_client:
+        auth_keycloak_url: "https://{{ keycloak_domain }}"
+        auth_realm: master
+        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
+        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        realm: master
+        client_id: "{{ keycloak_ansible_client_id }}"
+        name: "{{ keycloak_ansible_client_id }}"
+        description: Ansible roles of the cluster (Admin API)
+        enabled: true
+        protocol: openid-connect
+        public_client: false
+        client_authenticator_type: client-secret
+        secret: "{{ vault_keycloak_ansible_client_secret }}"
+        # client credentials only, no user login through this client
+        service_accounts_enabled: true
+        standard_flow_enabled: false
+        implicit_flow_enabled: false
+        direct_access_grants_enabled: false
+        state: present
+      no_log: true
+
+    # a task of its own, see config_cli_client.yaml
+    - name: Allow the Ansible client to use the Admin API
+      community.general.keycloak_client:
+        auth_keycloak_url: "https://{{ keycloak_domain }}"
+        auth_realm: master
+        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
+        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        realm: master
+        client_id: "{{ keycloak_ansible_client_id }}"
+        default_client_scopes:
+          - kc-admin-api
+        client_scopes_behavior: patch
+        state: present
+      no_log: true
+
+    - name: Make the service account of the Ansible client an admin
+      community.general.keycloak_user_rolemapping:
+        auth_keycloak_url: "https://{{ keycloak_domain }}"
+        auth_realm: master
+        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
+        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        realm: master
+        service_account_user_client_id: "{{ keycloak_ansible_client_id }}"
+        # realm role (no client_id)
+        roles:
+          - name: admin
+        state: present
+      no_log: true

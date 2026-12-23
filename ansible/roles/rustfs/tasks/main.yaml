@@ -12,8 +12,8 @@
       community.general.keycloak_client:
         auth_keycloak_url: "https://{{ keycloak_domain }}"
         auth_realm: master
-        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        auth_client_id: "{{ keycloak_ansible_client_id }}"
+        auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
         realm: "{{ realm_name }}"
         client_id: "{{ rustfs_client_id }}"
         name: "{{ rustfs_client_id }}"
@@ -57,8 +57,8 @@
       community.general.keycloak_role:
         auth_keycloak_url: "https://{{ keycloak_domain }}"
         auth_realm: master
-        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        auth_client_id: "{{ keycloak_ansible_client_id }}"
+        auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
         realm: "{{ realm_name }}"
         client_id: "{{ rustfs_client_id }}"
         name: "{{ item }}"
@@ -76,8 +76,8 @@
       community.general.keycloak_clientsecret_info:
         auth_keycloak_url: "https://{{ keycloak_domain }}"
         auth_realm: master
-        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        auth_client_id: "{{ keycloak_ansible_client_id }}"
+        auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
         realm: "{{ realm_name }}"
         client_id: "{{ rustfs_client_id }}"
       register: rustfs_kc_clientsecret_result

@@ -13,13 +13,17 @@
 # this file, they'd just be dead/conflicting copies. See prerequisites
 # in the root README.md.
 
-# Keycloak bootstrap admin (roles/keycloak_config authenticates against
-# Keycloak's built-in "master" realm with this user/password to create the
-# "ktest" realm and the oauth2_proxy client inside it) - must match whatever
-# admin credentials the Keycloak CR (roles/keycloak_operator) bootstraps the
-# instance with.
+# Keycloak bootstrap admin, created by Keycloak on its very first start
+# (roles/keycloak_operator). Ansible itself only uses it to set up its own
+# client (below), all roles then log in with that client.
 vault_keycloak_bootstrap_admin_user: "admin"
 vault_keycloak_bootstrap_admin_password: "securepassword"
+
+# Secret of the master realm client the Ansible roles use for Keycloak's Admin
+# API (keycloak_ansible_client_id in vars.yaml), full admin rights. At least
+# 32 characters. Required before running 02_setup_identity_platform.yaml,
+# which creates the client.
+vault_keycloak_ansible_client_secret: "<e.g. from: openssl rand -hex 32>"
 
 # S3 key for the backup of Keycloak's database (roles/keycloak_operator),
 # only needed if vars.yaml sets keycloak_db_backup_destination. Hetzner:

@@ -32,8 +32,8 @@
       community.general.keycloak_client:
         auth_keycloak_url: "https://{{ keycloak_domain }}"
         auth_realm: master
-        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        auth_client_id: "{{ keycloak_ansible_client_id }}"
+        auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
         realm: "{{ realm_name }}"
         client_id: "{{ opa_user_info_fetcher_client_id }}"
         name: "{{ opa_user_info_fetcher_client_id }}"
@@ -56,8 +56,8 @@
       community.general.keycloak_client:
         auth_keycloak_url: "https://{{ keycloak_domain }}"
         auth_realm: master
-        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        auth_client_id: "{{ keycloak_ansible_client_id }}"
+        auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
         realm: "{{ realm_name }}"
         client_id: "{{ opa_user_info_fetcher_client_id }}"
         default_client_scopes:
@@ -70,8 +70,8 @@
       community.general.keycloak_user_rolemapping:
         auth_keycloak_url: "https://{{ keycloak_domain }}"
         auth_realm: master
-        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        auth_client_id: "{{ keycloak_ansible_client_id }}"
+        auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
         realm: "{{ realm_name }}"
         service_account_user_client_id: "{{ opa_user_info_fetcher_client_id }}"
         client_id: realm-management
@@ -83,8 +83,8 @@
       community.general.keycloak_clientsecret_info:
         auth_keycloak_url: "https://{{ keycloak_domain }}"
         auth_realm: master
-        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        auth_client_id: "{{ keycloak_ansible_client_id }}"
+        auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
         realm: "{{ realm_name }}"
         client_id: "{{ opa_user_info_fetcher_client_id }}"
       register: opa_kc_clientsecret_result
@@ -110,8 +110,8 @@
       community.general.keycloak_group:
         auth_keycloak_url: "https://{{ keycloak_domain }}"
         auth_realm: master
-        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        auth_client_id: "{{ keycloak_ansible_client_id }}"
+        auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
         realm: "{{ realm_name }}"
         name: "{{ item | regex_replace('^/', '') }}"
         state: present

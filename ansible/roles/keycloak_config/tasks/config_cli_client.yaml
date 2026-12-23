@@ -4,8 +4,8 @@
   community.general.keycloak_client:
     auth_keycloak_url: "https://{{ keycloak_domain }}"
     auth_realm: master
-    auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-    auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+    auth_client_id: "{{ keycloak_ansible_client_id }}"
+    auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
     realm: master
     client_id: "keycloak-config-cli-{{ keycloak_config_cli_app }}"
     name: "keycloak-config-cli {{ keycloak_config_cli_app }}"
@@ -33,8 +33,8 @@
   community.general.keycloak_client:
     auth_keycloak_url: "https://{{ keycloak_domain }}"
     auth_realm: master
-    auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-    auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+    auth_client_id: "{{ keycloak_ansible_client_id }}"
+    auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
     realm: master
     client_id: "keycloak-config-cli-{{ keycloak_config_cli_app }}"
     default_client_scopes:
@@ -47,8 +47,8 @@
   community.general.keycloak_user_rolemapping:
     auth_keycloak_url: "https://{{ keycloak_domain }}"
     auth_realm: master
-    auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-    auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+    auth_client_id: "{{ keycloak_ansible_client_id }}"
+    auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
     realm: master
     service_account_user_client_id: "keycloak-config-cli-{{ keycloak_config_cli_app }}"
     # realm role (no client_id)

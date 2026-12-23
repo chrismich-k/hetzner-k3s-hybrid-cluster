@@ -83,6 +83,10 @@ demo_app_user: "app_user"
 keycloak_version: "26.8.4"
 # where the Keycloak admin console/API itself is exposed
 keycloak_domain: "keycloak.{{ cluster_domain }}"
+# master realm client the Ansible roles log in with (secret:
+# vault_keycloak_ansible_client_secret in vault.yaml), created by
+# roles/keycloak_config
+keycloak_ansible_client_id: "ansible"
 # Optional: continuous backup of Keycloak's database (all realms and users)
 # to an S3 bucket outside the cluster. Needs
 # vault_keycloak_db_backup_access_key/_secret_key in vault.yaml. Better a

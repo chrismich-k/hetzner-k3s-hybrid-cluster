@@ -1,12 +1,15 @@
 ---
+- name: Keycloak client for Ansible itself
+  ansible.builtin.include_tasks: ansible_client.yaml
+
 - name: Keycloak Config for OAuth2 Proxy
   block:
     - name: Ensure the realm exists in keycloak
       community.general.keycloak_realm:
         auth_keycloak_url: "https://{{ keycloak_domain }}"
         auth_realm: master
-        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        auth_client_id: "{{ keycloak_ansible_client_id }}"
+        auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
         realm: "{{ realm_name }}"
         enabled: true
         state: present
@@ -24,8 +27,8 @@
       community.general.keycloak_client:
         auth_keycloak_url: "https://{{ keycloak_domain }}"
         auth_realm: master
-        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        auth_client_id: "{{ keycloak_ansible_client_id }}"
+        auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
         realm: "{{ realm_name }}"
         client_id: oauth2-proxy
         name: oauth2-proxy
@@ -68,8 +71,8 @@
       community.general.keycloak_group:
         auth_keycloak_url: "https://{{ keycloak_domain }}"
         auth_realm: master
-        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        auth_client_id: "{{ keycloak_ansible_client_id }}"
+        auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
         realm: "{{ realm_name }}"
         name: "{{ oauth_allowed_group }}"
         state: present
@@ -85,8 +88,8 @@
       community.general.keycloak_clientsecret_info:
         auth_keycloak_url: "https://{{ keycloak_domain }}"
         auth_realm: master
-        auth_username: "{{ vault_keycloak_bootstrap_admin_user }}"
-        auth_password: "{{ vault_keycloak_bootstrap_admin_password }}"
+        auth_client_id: "{{ keycloak_ansible_client_id }}"
+        auth_client_secret: "{{ vault_keycloak_ansible_client_secret }}"
         realm: "{{ realm_name }}"
         client_id: oauth2-proxy
       register: keycloak_config_kc_clientsecret_result
