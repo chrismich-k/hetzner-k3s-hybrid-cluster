@@ -147,6 +147,10 @@
             enabled: false
           configs:
             cm:
+              # login only via Keycloak (with its second factor). Emergency
+              # access without Keycloak: see "Local admin logins" in the
+              # README
+              admin.enabled: "false"
               # required for KSOPS, a kustomize exec (KRM) plugin
               kustomize.buildOptions: "--enable-alpha-plugins --enable-exec"
               resource.customizations: |
@@ -245,9 +249,9 @@
                 operator: "Exists"
                 effect: "NoSchedule"
 
-    # local "admin" login stays available as a break-glass account
-    # alongside Keycloak SSO, same philosophy as
-    # roles/kube_prometheus_stack's Grafana admin fallback - without this,
+    # the local "admin" login is disabled (admin.enabled above), its
+    # password is only for the emergency access described in the README,
+    # same as for Grafana and pgAdmin - without this,
     # ArgoCD keeps using the random password it auto-generates into
     # argocd-initial-admin-secret on first install, which is fine for a
     # first login but not something to keep relying on long-term.

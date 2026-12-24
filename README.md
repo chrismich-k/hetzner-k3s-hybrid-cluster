@@ -53,7 +53,8 @@ Two tools, always run in this order:
 
 * Prometheus, Grafana, and Alertmanager (via the `kube_prometheus_stack`
   Helm chart), pinned to your infrastructure node(s).
-* Grafana login via Keycloak SSO, with a local admin account as fallback.
+* Grafana login via Keycloak SSO only, see
+  [Local admin logins](#local-admin-logins).
 * Dashboard for monitoring any CloudNativePG cluster.
 * Alertmanager sends warning/critical alerts of the chart's default rules
   (node memory, NotReady nodes, crash loops, stuck pods, ...) to Slack, if
@@ -65,8 +66,8 @@ Two tools, always run in this order:
 
 **`ansible/04_setup_argocd.yaml` (ArgoCD, builds on 01 and 02):**
 
-* ArgoCD, with login via Keycloak SSO and a local admin account as
-  fallback - same pattern as Grafana above.
+* ArgoCD, with login via Keycloak SSO only, see
+  [Local admin logins](#local-admin-logins).
 
 **`ansible/05_setup_rustfs.yaml` (RustFS, builds on 01 and 02):**
 
@@ -76,7 +77,7 @@ Two tools, always run in this order:
 **`ansible/06_setup_pgadmin.yaml` (pgAdmin4, builds on 01 and 02):**
 
 * pgAdmin4, a web-based PostgreSQL administration tool, with login via
-  Keycloak SSO and a local admin account as fallback.
+  Keycloak SSO only, see [Local admin logins](#local-admin-logins).
 
 **`ansible/07_setup_stackable.yaml` (Stackable, builds on 01, 02 and 05):**
 
@@ -266,6 +267,53 @@ one):
    cluster-state change. Removing a master is rare and consequential
    enough that it should stay an explicit, deliberate action by whoever's
    actually doing it - not a side effect of routine playbook runs.
+
+### Local admin logins
+
+ArgoCD, Grafana and pgAdmin only accept logins via Keycloak, which asks for a
+second factor. Their local `admin` accounts still exist, with the passwords
+from `vault.yaml`, but cannot log in.
+
+Who is an admin:
+
+* ArgoCD: `argocd_sso_admin_email` in `vars.yaml`, everybody else is read-only.
+* Grafana: users with the role `admin` of the Keycloak client `grafana`.
+* pgAdmin: users with the role Administrator in pgAdmin itself. On a new
+  install nobody has it. Log in once via Keycloak, then run
+
+  ```bash
+  kubectl -n pgadmin exec deploy/pgadmin -- /venv/bin/python3 \
+    /pgadmin4/setup.py update-external-user <user name> \
+    --auth-source oauth2 --role Administrator
+  ```
+
+  `setup.py get-users` lists the user names.
+
+**Emergency access, if Keycloak is down** (the playbooks need Keycloak, so by
+hand):
+
+```bash
+kubectl -n argocd patch cm argocd-cm --type merge \
+  -p '{"data":{"admin.enabled":"true"}}'
+kubectl -n monitoring set env deploy/kube-prometheus-stack-grafana -c grafana \
+  GF_AUTH_BASIC_ENABLED=true GF_AUTH_DISABLE_LOGIN_FORM=false
+kubectl -n pgadmin set env deploy/pgadmin \
+  PGADMIN_CONFIG_AUTHENTICATION_SOURCES="['oauth2', 'internal']"
+```
+
+Undo it afterwards, a playbook run does not do so reliably:
+
+```bash
+kubectl -n argocd patch cm argocd-cm --type merge \
+  -p '{"data":{"admin.enabled":"false"}}'
+kubectl -n monitoring set env deploy/kube-prometheus-stack-grafana -c grafana \
+  GF_AUTH_BASIC_ENABLED- GF_AUTH_DISABLE_LOGIN_FORM-
+kubectl -n pgadmin set env deploy/pgadmin \
+  PGADMIN_CONFIG_AUTHENTICATION_SOURCES="['oauth2']"
+```
+
+A changed Grafana datasource needs a restart of the Grafana pod: the reload
+without a restart would need the local admin.
 
 ## Known issues / Troubleshooting
 

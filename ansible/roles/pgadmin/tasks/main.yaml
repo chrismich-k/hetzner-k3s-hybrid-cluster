@@ -73,13 +73,12 @@
             oauth2-config: "{{ pgadmin_oauth2_config }}"
       no_log: true
 
-    # Local break-glass admin, alongside Keycloak SSO (AUTHENTICATION_SOURCES
-    # below keeps both active). This is the only account pgAdmin ever grants
-    # its own internal "Administrator" role to automatically (on first
-    # start) - Keycloak-SSO users never get it, since pgAdmin FOSS maps no
-    # role claim. This admin has to manually promote other users to
-    # Administrator (pgAdmin's own User Management panel) and manually
-    # create any "Shared" server connections.
+    # Local admin, required by the image on first start. It cannot log in
+    # (AUTHENTICATION_SOURCES below), only after the emergency steps in the
+    # README. pgAdmin FOSS maps no role claim, so Keycloak users do not
+    # become pgAdmin "Administrator" automatically: the first one is promoted
+    # with setup.py in the pod (see README), who can then promote others in
+    # the User Management panel.
     - name: Create pgAdmin admin credentials secret
       kubernetes.core.k8s:
         state: present
@@ -133,7 +132,7 @@
               effect: "NoSchedule"
           envVarsExtra:
             - name: PGADMIN_CONFIG_AUTHENTICATION_SOURCES
-              value: "['oauth2', 'internal']"
+              value: "['oauth2']"
             - name: PGADMIN_CONFIG_OAUTH2_AUTO_CREATE_USER
               value: "True"
             - name: PGADMIN_CONFIG_OAUTH2_CONFIG

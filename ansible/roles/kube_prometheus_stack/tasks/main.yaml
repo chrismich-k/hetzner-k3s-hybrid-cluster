@@ -88,8 +88,8 @@
             client-secret: "{{ kube_prometheus_stack_kc_clientsecret_result.clientsecret_info.value }}"
       no_log: true
 
-    # local Grafana admin login stays available as a break-glass account
-    # alongside Keycloak SSO - vault_grafana_admin_password must be added to
+    # the local Grafana admin cannot log in (auth, auth.basic below), only
+    # after the emergency steps in the README - vault_grafana_admin_password must be added to
     # group_vars/all/vault.yaml by hand (ansible-vault edit), same as the
     # Keycloak bootstrap admin credentials
     - name: Create Grafana admin credentials secret
@@ -226,7 +226,27 @@
                 secretKeyRef:
                   name: grafana-oidc-secret
                   key: client-secret
+            # The sidecars would tell Grafana to reload with the local admin's
+            # password, which auth.basic below refuses. Instead, datasources
+            # are written before Grafana starts (a changed datasource needs a
+            # restart of the pod), and Grafana itself looks for changed
+            # dashboards regularly.
+            sidecar:
+              datasources:
+                initDatasources: true
+                # read once and exit: with the default WATCH, the init
+                # container never ends and Grafana does not start
+                watchMethod: LIST
+                skipReload: true
+              dashboards:
+                skipReload: true
             grafana.ini:
+              # login only via Keycloak (with its second factor):
+              # disable_login_form for the web page, auth.basic for the API
+              auth:
+                disable_login_form: true
+              auth.basic:
+                enabled: false
               server:
                 root_url: "https://{{ grafana_domain }}/"
               users:

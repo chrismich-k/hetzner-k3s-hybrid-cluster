@@ -47,8 +47,8 @@ vault_oauth_cookie_secret: "<32 random bytes, e.g. from: openssl rand -base64 32
 # (community.general.keycloak_clientsecret_info) every run, then passes it
 # to roles/oauth2_proxy in-memory as the oauth2_proxy_client_secret fact.
 
-# Grafana local admin account (roles/kube_prometheus_stack) - a break-glass
-# login that stays available alongside the primary Keycloak-SSO login.
+# Grafana local admin account (roles/kube_prometheus_stack). Its login is
+# disabled, only for emergencies: see "Local admin logins" in the README.
 # Required before running 03_setup_monitoring.yaml for the first time.
 vault_grafana_admin_password: "securepassword"
 
@@ -58,8 +58,7 @@ vault_grafana_admin_password: "securepassword"
 # only. Create it via a Slack app with "Incoming Webhooks" enabled.
 vault_alertmanager_slack_webhook_url: "https://hooks.slack.com/services/T000/B000/XXXX"
 
-# ArgoCD local admin account (roles/argocd) - a break-glass login that
-# stays available alongside the primary Keycloak-SSO login, same pattern
+# ArgoCD local admin account (roles/argocd) - login disabled, same pattern
 # as vault_grafana_admin_password above. Required before running
 # 04_setup_argocd.yaml for the first time. roles/argocd bcrypt-hashes this
 # itself (ArgoCD expects a bcrypt hash, not the plaintext, in its secret) -
@@ -72,7 +71,8 @@ vault_argocd_admin_password: "securepassword"
 vault_rustfs_access_key: "<access key, e.g. from: openssl rand -hex 10>"
 vault_rustfs_secret_key: "<secret key, e.g. from: openssl rand -base64 24>"
 
-# pgAdmin4 local break-glass administrator account. The matching
+# pgAdmin4 local administrator account - login disabled, same pattern as
+# vault_grafana_admin_password above. The matching
 # login email is pgadmin_admin_email in vars.yaml, not stored here.
 # Required before running 06_setup_pgadmin.yaml for the first time.
 vault_pgadmin_admin_password: "securepassword"
