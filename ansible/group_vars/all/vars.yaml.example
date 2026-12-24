@@ -128,6 +128,8 @@ app_domain: "test-service.{{ cluster_domain }}"
 
 # --- ArgoCD (roles/argocd, 04_setup_argocd.yaml) ---
 argo_domain: "argo.{{ cluster_domain }}"
+# pin the Helm chart version, so that a playbook run does not update it
+argocd_chart_version: "10.20.14"
 # Keycloak *client* id registered for ArgoCD's own OIDC login (separate
 # from oauth_client_id/grafana_client_id - each app gets its own client)
 argocd_client_id: "argocd"
@@ -154,6 +156,8 @@ github_repo_branch: "main"
 # --- monitoring: Prometheus / Grafana / Alertmanager
 # (roles/kube_prometheus_stack, 03_setup_monitoring.yaml) ---
 monitoring_namespace: "monitoring"
+# pin the Helm chart version, so that a playbook run does not update it
+kube_prometheus_stack_chart_version: "96.2.2"
 # where Grafana itself is exposed
 grafana_domain: "grafana.{{ cluster_domain }}"
 # Keycloak *client* id registered for Grafana's own OIDC login (separate

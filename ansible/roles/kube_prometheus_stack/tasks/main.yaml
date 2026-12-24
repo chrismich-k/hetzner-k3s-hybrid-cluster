@@ -116,6 +116,7 @@
       kubernetes.core.helm:
         name: kube-prometheus-stack
         chart_ref: prometheus-community/kube-prometheus-stack
+        chart_version: "{{ kube_prometheus_stack_chart_version }}"
         release_namespace: "{{ monitoring_namespace }}"
         wait: true
         # this chart installs far more (CRDs, Prometheus Operator, several
