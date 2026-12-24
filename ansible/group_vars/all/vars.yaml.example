@@ -157,7 +157,7 @@ github_repo_branch: "main"
 # (roles/kube_prometheus_stack, 03_setup_monitoring.yaml) ---
 monitoring_namespace: "monitoring"
 # pin the Helm chart version, so that a playbook run does not update it
-kube_prometheus_stack_chart_version: "96.2.2"
+kube_prometheus_stack_chart_version: "96.9.5"
 # where Grafana itself is exposed
 grafana_domain: "grafana.{{ cluster_domain }}"
 # Keycloak *client* id registered for Grafana's own OIDC login (separate

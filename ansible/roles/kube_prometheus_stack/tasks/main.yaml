@@ -124,6 +124,15 @@
         # needed)
         wait_timeout: 900s
         values:
+          # Helm installs CRDs but never updates them: this Job applies those
+          # of the chart version before every upgrade, so that they match the
+          # Prometheus Operator
+          crds:
+            upgradeJob:
+              enabled: true
+              image:
+                busybox:
+                  tag: "1.37"  # chart default: latest
           # pin everything to the infrastructure node - local-path PVs are
           # node-bound, same reasoning as roles/cloudnative_pg and the
           # Keycloak Postgres instance in roles/keycloak_operator
