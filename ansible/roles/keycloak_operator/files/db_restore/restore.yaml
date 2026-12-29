@@ -7,8 +7,8 @@ metadata:
   namespace: keycloak
 spec:
   instances: 1
-  # same version as the original (../../tasks/db.yaml)
-  imageName: ghcr.io/cloudnative-pg/postgresql:16.2
+  # same version as the original (keycloak_db_image in ../../defaults/main.yaml)
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.16-standard-trixie
   bootstrap:
     recovery:
       source: origin

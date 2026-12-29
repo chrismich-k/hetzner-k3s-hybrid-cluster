@@ -111,3 +111,26 @@ refuses to mix them.
 5. Delete the copy, then change `serverName` in `restore.yaml` to the new
    directory. The old directory in the bucket is no longer cleaned up:
    delete it by hand after 30 days.
+
+## Update of Postgres to a new minor version
+
+Data and backups stay as they are (16.2 to 16.16 was rehearsed, including
+the restore of an older backup and the way back). Read the release notes of
+all versions in between: some ask for a `REINDEX`. Another Debian release in
+the image does not matter, the database sorts by bytes (`datcollate` is `C`).
+
+1. Set the new image in `keycloak_db_image` (`../../defaults/main.yaml`) and
+   in `restore.yaml`.
+2. Load the image on the infrastructure node, or logins also fail during the
+   download:
+
+   ```sh
+   k3s crictl pull ghcr.io/cloudnative-pg/postgresql:16.16-standard-trixie
+   ```
+
+3. Take a backup with the command of section 3, step 4, and wait for the
+   phase `completed`.
+4. Run `28_setup_keycloak_db_backup.yaml`. After about three minutes, in
+   which Postgres waits for open connections, logins fail for some seconds.
+5. If something is wrong: set the old image again and run the playbook once
+   more, the data stays. The backup is only for a damaged database.

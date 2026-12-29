@@ -94,8 +94,7 @@
       # single-instance cluster for minimal resources and isolation
       instances: 1
 
-      # officially supported Postgres version for Keycloak
-      imageName: ghcr.io/cloudnative-pg/postgresql:16.2
+      imageName: "{{ keycloak_db_image }}"
 
       # storage config for the DB
       storage:
@@ -125,6 +124,35 @@
           parameters:
             barmanObjectName: keycloak-db-backup
             serverName: "{{ keycloak_db_backup_server_name }}"
+
+# After a change of the image the old pod counts as ready until it is
+# replaced, about three minutes later: Postgres first waits for Keycloak's
+# open connections. The steps after this one need the database.
+- name: Wait for the database to run {{ keycloak_db_image }}
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Pod
+    namespace: keycloak
+    label_selectors:
+      - cnpg.io/cluster=keycloak-db
+      - cnpg.io/instanceRole=primary
+    field_selectors:
+      - status.phase=Running
+  register: keycloak_db_updated
+  until: >-
+    keycloak_db_updated.resources | default([])
+    | selectattr('metadata.deletionTimestamp', 'undefined')
+    | map(attribute='spec.containers') | flatten
+    | selectattr('name', 'equalto', 'postgres')
+    | selectattr('image', 'equalto', keycloak_db_image)
+    | list | length > 0
+    and keycloak_db_updated.resources
+    | map(attribute='status.conditions') | flatten
+    | selectattr('type', 'equalto', 'Ready')
+    | rejectattr('status', 'equalto', 'True') | list | length == 0
+  retries: 120
+  delay: 5
+  when: not ansible_check_mode
 
 - name: Schedule the backup and wait for the first one
   when:

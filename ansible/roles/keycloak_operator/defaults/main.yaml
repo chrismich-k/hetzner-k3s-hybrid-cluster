@@ -1,4 +1,9 @@
 ---
+# Postgres of Keycloak's database. Minor updates (16.x) only restart it, see
+# files/db_restore/README.md; a new major version needs more than a new image.
+# Keep files/db_restore/restore.yaml in step.
+keycloak_db_image: "ghcr.io/cloudnative-pg/postgresql:16.16-standard-trixie"
+
 # Backup of Keycloak's database to S3 object storage, see tasks/db.yaml.
 # Where to, e.g. "s3://my-bucket/keycloak"; empty: no backup. Needs
 # vault_keycloak_db_backup_access_key/_secret_key in vault.yaml.
