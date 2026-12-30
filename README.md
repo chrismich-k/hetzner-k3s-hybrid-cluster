@@ -27,6 +27,8 @@ Two tools, always run in this order:
   so regular workloads run on the agents only (k3s' own add-ons tolerate
   it); `install_k3s_master_taint_workloads: false` for a cluster without
   agents.
+* two CoreDNS pods on different nodes (`coredns_replicas_count`), so DNS
+  keeps working when a node fails.
 * For hcloud servers without public IPv4, any outbound IPv4 connections
   initiated by the node use the gateway server configured via 
   `k3s_gateway_server_name` for NAT.

@@ -82,6 +82,15 @@
   roles:
     - role: install_k3s_agent
 
+# after the agents have joined: with a single node in the cluster, all pods
+# would start there and stay there
+- name: Run CoreDNS on more than one node
+  hosts: clusters
+  become: true
+  tags: [coredns_replicas]
+  roles:
+    - role: coredns_replicas
+
 - name: Install Hetzner add-ons on cluster (HCCM, CSI)
   hosts: clusters
   become: true

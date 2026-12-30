@@ -1,0 +1,3 @@
+---
+# Number of CoreDNS pods, spread across the nodes
+coredns_replicas_count: 2

@@ -1,0 +1,14 @@
+---
+# k3s ships CoreDNS with a single pod: if its node fails, the cluster has no
+# DNS until the pod is rescheduled (about 5 minutes). k3s' manifest sets no
+# replica count, so this one survives restarts and updates of k3s, and it
+# already spreads the pods across the nodes.
+- name: Set the number of CoreDNS replicas
+  kubernetes.core.k8s_scale:
+    kubeconfig: "{{ custom_kubeconfig }}"
+    api_version: apps/v1
+    kind: Deployment
+    name: coredns
+    namespace: kube-system
+    replicas: "{{ coredns_replicas_count }}"
+    wait_timeout: 120
